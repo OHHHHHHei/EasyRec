@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 — 2026-12-25
+
+- Preserve the last still image through the end of a recording, including after pause and resume. This fixes clips that ended early in some players.
+- Add regression tests for static endings, black frames and 30/60 fps capture settings.
+
 ## 0.5.0 — 2026-12-25
 
 - Switch between Simplified Chinese, English and the system language. Organize settings into Record, Mic and General.
