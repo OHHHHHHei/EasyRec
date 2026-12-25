@@ -216,11 +216,9 @@ final class RecorderModel: NSObject, ObservableObject {
     }
 
     private func nextRecordingURL() -> URL {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
-        let name = "EasyRec-\(formatter.string(from: Date()))"
+        let filename = preferences.naming.filename(at: Date())
         return RecordingSegments.availableDestination(
-            outputDirectory.appendingPathComponent("\(name).mp4"))
+            outputDirectory.appendingPathComponent(filename), reservingSegments: true)
     }
 
     func recordAgain() async {
@@ -494,9 +492,7 @@ final class RecorderModel: NSObject, ObservableObject {
         issue = nil
         do {
             let file = try await segments.save(to: destination) { self.exportProgress = $0 }
-            lastRecording = file
-            let seconds = try? await AVURLAsset(url: file).load(.duration).seconds
-            recentRecordings.add(file, duration: seconds)
+            await rememberRecording(file)
             recoveries.removeAll { $0.destination == segments.destination }
             failedExport = nil
             recoveryDirectory = nil
@@ -526,6 +522,32 @@ final class RecorderModel: NSObject, ObservableObject {
 
     func revealRecovery() {
         if let recoveryDirectory { NSWorkspace.shared.open(recoveryDirectory) }
+    }
+
+    private func rememberRecording(_ file: URL) async {
+        lastRecording = file
+        let seconds = try? await AVURLAsset(url: file).load(.duration).seconds
+        recentRecordings.add(file, duration: seconds)
+    }
+
+    func trimRecording(_ source: URL, from start: Double, to end: Double) async {
+        guard phase == .idle else { return }
+        phase = .finishing
+        issue = nil
+        defer {
+            exportProgress = nil
+            phase = .idle
+        }
+        do {
+            let copy = try await RecordingSegments.trim(source, from: start, to: end) {
+                self.exportProgress = $0
+            }
+            await rememberRecording(copy)
+        } catch {
+            issue = localized(
+                "裁剪失败：\(error.localizedDescription)",
+                "Could not trim video. \(error.localizedDescription)")
+        }
     }
 
     func renameRecording(to name: String) throws {

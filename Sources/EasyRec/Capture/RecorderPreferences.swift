@@ -1,5 +1,35 @@
 import Foundation
 
+struct RecordingName: Equatable {
+    enum DateStyle: String {
+        case compact = "yyyyMMdd-HHmmss-SSS"
+        case readable = "yyyy-MM-dd HH.mm.ss"
+        case date = "yyyy-MM-dd"
+        case none = ""
+    }
+
+    var prefix = "EasyRec"
+    var dateStyle = DateStyle.compact
+
+    var validPrefix: String? {
+        let trimmed = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("."), trimmed.utf8.count <= 180,
+            !trimmed.contains("/"), !trimmed.contains(":"),
+            trimmed.rangeOfCharacter(from: .controlCharacters) == nil
+        else { return nil }
+        return trimmed
+    }
+
+    func filename(at date: Date) -> String {
+        let stem = validPrefix ?? "EasyRec"
+        guard dateStyle != .none else { return stem + ".mp4" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = dateStyle.rawValue
+        return "\(stem)-\(formatter.string(from: date)).mp4"
+    }
+}
+
 struct RecorderPreferences: Equatable {
     enum Quality: Int, CaseIterable {
         case high = 3840
@@ -8,6 +38,7 @@ struct RecorderPreferences: Equatable {
     }
 
     var language = AppLanguage.system
+    var naming = RecordingName()
     var quality = Quality.high
     var stopAfterMinutes = 0
 
@@ -27,6 +58,10 @@ struct RecorderPreferences: Equatable {
 
     init(defaults: UserDefaults = .standard) {
         language = AppLanguage.load(from: defaults)
+        naming.prefix = defaults.string(forKey: "recordingNamePrefix") ?? "EasyRec"
+        if let style = defaults.string(forKey: "recordingDateStyle") {
+            naming.dateStyle = RecordingName.DateStyle(rawValue: style) ?? .compact
+        }
         quality = Quality(rawValue: defaults.integer(forKey: "quality")) ?? .high
         let minutes = defaults.integer(forKey: "stopAfterMinutes")
         stopAfterMinutes = (0...1440).contains(minutes) ? minutes : 0
@@ -43,6 +78,8 @@ struct RecorderPreferences: Equatable {
 
     func save(to defaults: UserDefaults = .standard) {
         defaults.set(language.rawValue, forKey: "language")
+        defaults.set(naming.validPrefix, forKey: "recordingNamePrefix")
+        defaults.set(naming.dateStyle.rawValue, forKey: "recordingDateStyle")
         defaults.set(quality.rawValue, forKey: "quality")
         defaults.set(stopAfterMinutes, forKey: "stopAfterMinutes")
         defaults.set(autoHideToolbar, forKey: "autoHideToolbar")

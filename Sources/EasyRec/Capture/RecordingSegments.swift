@@ -30,11 +30,16 @@ final class RecordingSegments {
         self.bytes += bytes
     }
 
-    static func availableDestination(_ proposed: URL) -> URL {
+    static func availableDestination(_ proposed: URL, reservingSegments: Bool = false) -> URL {
         let base = proposed.deletingPathExtension()
         var candidate = proposed
         var suffix = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
+        func occupied(_ url: URL) -> Bool {
+            if FileManager.default.fileExists(atPath: url.path) { return true }
+            let directory = url.deletingPathExtension().appendingPathExtension("segments")
+            return reservingSegments && FileManager.default.fileExists(atPath: directory.path)
+        }
+        while occupied(candidate) {
             candidate = base.deletingLastPathComponent()
                 .appendingPathComponent("\(base.lastPathComponent)-\(suffix).mp4")
             suffix += 1
@@ -176,6 +181,33 @@ final class RecordingSegments {
         try await export(exporter, to: destination, progress: progress)
     }
 
+    static func trim(
+        _ source: URL, from start: Double, to end: Double,
+        progress: @escaping (Double) -> Void = { _ in }
+    ) async throws -> URL {
+        let asset = AVURLAsset(url: source)
+        let duration = try await asset.load(.duration)
+        guard start >= 0, end > start, end <= duration.seconds else {
+            throw SegmentError.invalidRange
+        }
+        let file = source.deletingPathExtension().lastPathComponent + "-trim.mp4"
+        let destination = availableDestination(
+            source.deletingLastPathComponent().appendingPathComponent(file))
+        guard
+            let exporter = AVAssetExportSession(
+                asset: asset, presetName: AVAssetExportPresetHighestQuality)
+        else { throw SegmentError.exportUnavailable }
+        // Re-encode to cut between keyframes. Passthrough can leave discarded footage in the file.
+        exporter.videoComposition = try await AVVideoComposition.videoComposition(
+            withPropertiesOf: asset)
+        exporter.timeRange = CMTimeRange(
+            start: CMTime(seconds: start, preferredTimescale: 600),
+            end: CMTime(seconds: end, preferredTimescale: 600))
+        progress(0)
+        try await export(exporter, to: destination, progress: progress)
+        return destination
+    }
+
     private static func timedComposition(_ asset: AVAsset, _ frame: CMTime) async throws
         -> AVVideoComposition
     {
@@ -208,9 +240,10 @@ final class RecordingSegments {
 }
 
 private enum SegmentError: LocalizedError {
-    case noVideo, exportUnavailable
+    case noVideo, exportUnavailable, invalidRange
     var errorDescription: String? {
         switch self {
+        case .invalidRange: return localized("请选择有效的裁剪范围。", "Choose a valid trim range.")
         case .noVideo: return localized("录制片段没有可用的视频画面。", "No usable video in this segment.")
         case .exportUnavailable:
             return localized("无法创建 MP4 导出任务。", "Could not create the MP4 export session.")

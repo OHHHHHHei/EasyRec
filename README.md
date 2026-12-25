@@ -60,17 +60,23 @@ The gear opens three tabs.
 | --- | --- |
 | Record | Quality, frame rate, countdown, auto-stop, cursor, click highlights and region selection |
 | Mic | Input device and level test |
-| General | Language, automatic hiding, remembered regions, global shortcuts and save folder |
+| General | Language, automatic hiding, remembered regions, global shortcuts, file naming and save folder |
 
 **High**, **Standard** and **Small** cap the longer edge at 3840, 1920 and 1280 pixels. Smaller sources keep their original dimensions. **Auto-stop** accepts 1–1440 minutes and excludes the countdown and pauses. Both the time limit and quality persist. Click highlighting uses the native macOS ring and works independently of cursor visibility.
 
 New installations save to `~/Movies/EasyRec`. The × hides the toolbar. With **Auto-hide toolbar while recording** enabled, the toolbar hides after countdown and returns after saving without taking keyboard focus. A manually hidden toolbar stays hidden. Use the menu bar to stop the recording or reopen the toolbar.
 
+### Name and trim recordings
+
+In **General → File Naming**, choose a prefix and date format. Turn the date off for names like `Demo.mp4`. EasyRec adds a number such as `Demo-2.mp4` if the name is taken.
+
+After recording, open **Preview → Trim**. Drag the ends of the timeline or adjust them in 0.1-second steps. Play the selection, then choose **Export Copy**. EasyRec saves a new MP4 beside the original with a `-trim` suffix and adds it to recent recordings.
+
 ### Check the frame
 
-Open the arrow beside **Screen** and choose **Select Region…**. Confirm the display, then drag a rectangle or press Space for a centered selection. Drag inside to move it or drag an edge or corner to resize. Arrow keys move the selection. Option plus arrows resizes it. Add Shift for 10-point steps. Return confirms, Delete resets and Escape cancels.
+Open the arrow beside **Screen** and choose **Select Region…**. Confirm the display, then drag a rectangle or press Space for a centered selection. Choose Free, 16:9, 4:3, 1:1 or 9:16 in the selection bar. Drag inside to move it or drag an edge or corner to resize. Arrow keys move the selection. Option plus arrows resizes it. Add Shift for 10-point steps. Return confirms, Delete resets and Escape cancels.
 
-The toolbar shows the output size in pixels. Click **Preview** for a still frame that stays in memory. Click **Region** to adjust the same crop again. Cancelling a new selection keeps the previous target. EasyRec remembers the confirmed rectangle for each display. A new recording still requires system selection and confirmation. Turn off **Remember last region** to clear saved coordinates.
+The toolbar shows the output size in pixels. Click **Preview** for a still frame that stays in memory. Click **Region** to adjust the same crop again. Cancelling a new selection keeps the previous target. EasyRec remembers the confirmed rectangle for each display. When selecting a screen again, confirm the display in the system picker and review the remembered region. Turn off **Remember last region** to clear saved coordinates.
 
 ### Control the recording
 

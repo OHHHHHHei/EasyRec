@@ -1,4 +1,3 @@
-import AVKit
 import SwiftUI
 
 struct RecordingActions: View {
@@ -12,7 +11,12 @@ struct RecordingActions: View {
         HStack(spacing: 9) {
             Button(localized("播放", "Play")) { recorder.playRecording() }
             Button(localized("预览", "Preview")) { preview = true }
-                .popover(isPresented: $preview) { MoviePreview(url: url) }
+                .popover(isPresented: $preview) {
+                    MoviePreview(url: url) { start, end in
+                        preview = false
+                        Task { await recorder.trimRecording(url, from: start, to: end) }
+                    }
+                }
             Button(copied ? localized("已复制", "Copied") : localized("复制", "Copy")) {
                 copied = recorder.copyRecording()
             }
@@ -34,31 +38,6 @@ struct RecordingActions: View {
         .buttonStyle(.plain)
         .foregroundStyle(RecorderAppearance.selectionColor)
         .fixedSize()
-    }
-}
-
-private struct MoviePreview: View {
-    let url: URL
-    @ViewState private var player: AVPlayer?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VideoPlayer(player: player)
-                .frame(width: 384, height: 216)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            HStack {
-                Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button(localized("播放", "Play")) { NSWorkspace.shared.open(url) }
-                    .help(localized("在默认播放器中打开", "Open in the default player")).controlSize(.small)
-            }
-        }
-        .frame(width: 384).padding(12).presentationBackground(.white)
-        .onAppear { player = AVPlayer(url: url) }
-        .onDisappear {
-            player?.pause()
-            player = nil
-        }
     }
 }
 

@@ -6,11 +6,17 @@ struct RecorderSettings: View {
     private enum Page: Int { case video, general, audio }
     @ViewState private var page = Page.video
     @ViewState private var editingShortcuts = false
+    @ViewState private var editingNames = false
     let chooseFolder: () -> Void
 
     var body: some View {
         Group {
-            if editingShortcuts {
+            if editingNames {
+                RecordingNameSettings(draft: recorder.preferences.naming) { value in
+                    if let value { recorder.preferences.naming = value }
+                    editingNames = false
+                }
+            } else if editingShortcuts {
                 ShortcutSettings(shortcuts: shortcuts, draft: shortcuts.bindings) {
                     editingShortcuts = false
                 }
@@ -143,6 +149,17 @@ struct RecorderSettings: View {
                 )
                 .font(.system(size: 10)).foregroundStyle(.orange)
             }
+            Button {
+                editingNames = true
+            } label: {
+                HStack {
+                    Label(localized("文件命名", "File Naming"), systemImage: "textformat")
+                    Spacer()
+                    Text(recorder.preferences.naming.prefix).foregroundStyle(.secondary).lineLimit(
+                        1)
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
             Divider()
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -227,5 +244,59 @@ private struct ShortcutSettings: View {
             }
         }
         .onChange(of: draft) { error = nil }
+    }
+}
+
+private struct RecordingNameSettings: View {
+    @ViewState var draft: RecordingName
+    let close: (RecordingName?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Button {
+                    close(nil)
+                } label: {
+                    Label(localized("返回", "Back"), systemImage: "chevron.left")
+                }.buttonStyle(.plain)
+                Spacer()
+                Text(localized("文件命名", "File Naming")).fontWeight(.semibold)
+            }
+            Divider()
+            LabeledContent(localized("前缀", "Prefix")) {
+                TextField("EasyRec", text: $draft.prefix)
+            }
+            Picker(localized("日期格式", "Date format"), selection: $draft.dateStyle) {
+                Text(localized("紧凑日期与时间", "Compact date and time")).tag(
+                    RecordingName.DateStyle.compact)
+                Text(localized("日期与时间", "Date and time")).tag(RecordingName.DateStyle.readable)
+                Text(localized("仅日期", "Date only")).tag(RecordingName.DateStyle.date)
+                Text(localized("不添加日期", "No date")).tag(RecordingName.DateStyle.none)
+            }
+            if draft.validPrefix == nil {
+                Text(
+                    localized(
+                        "请使用简短的前缀，不能以点开头或包含 / 和 :。",
+                        "Enter a short prefix without a leading dot, slash or colon.")
+                )
+                .foregroundStyle(.orange)
+            } else {
+                Text(draft.filename(at: Date())).font(.caption).textSelection(.enabled)
+                Text(localized("如有同名文件，将自动追加序号。", "Duplicate names get a numeric suffix."))
+                    .foregroundStyle(.secondary).font(.caption)
+            }
+            Divider()
+            HStack {
+                Button(localized("恢复默认", "Reset to Defaults")) { draft = RecordingName() }
+                Spacer()
+                Button(localized("保存", "Save")) {
+                    if let prefix = draft.validPrefix {
+                        close(RecordingName(prefix: prefix, dateStyle: draft.dateStyle))
+                    }
+                }
+                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .disabled(draft.validPrefix == nil)
+            }
+        }
     }
 }

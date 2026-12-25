@@ -37,6 +37,26 @@ struct SegmentChecks {
             precondition(range.end.seconds > 2.8, "Audio did not survive the silent middle segment")
         }
 
+        do {
+            _ = try await RecordingSegments.trim(destination, from: 2, to: 1)
+            fatalError("Reversed trim range accepted")
+        } catch {}
+        let copy = try await RecordingSegments.trim(destination, from: 0.25, to: 2.75)
+        let trimmedAsset = AVURLAsset(url: copy)
+        let clipDuration = try await trimmedAsset.load(.duration).seconds
+        let tracks = try await trimmedAsset.loadTracks(withMediaType: .audio)
+        precondition(abs(clipDuration - 2.5) < 0.05 && tracks.count == 2)
+        precondition(FileManager.default.fileExists(atPath: destination.path))
+        let duplicate = try await RecordingSegments.trim(destination, from: 1.1, to: 1.8)
+        precondition(duplicate.lastPathComponent == "joined-trim-2.mp4")
+        let originalDuration = try await AVURLAsset(url: destination).load(.duration).seconds
+        precondition(abs(originalDuration - 3) < 0.1)
+        let still = root.appendingPathComponent("saved-30-1.mp4")
+        let stillClip = try await RecordingSegments.trim(still, from: 1.3, to: 2.5)
+        let heldDuration = try await AVURLAsset(url: stillClip).load(.duration).seconds
+        precondition(abs(heldDuration - 1.2) < 0.05)
+        print("PASS: Trim between keyframes, preserve both audio tracks and keep original files")
+
         let systemOnly = root.appendingPathComponent("system.mp4")
         try await RecordingSegments.concatenate(
             [first, systemOnly, second], to: root.appendingPathComponent("muted.mp4"))
@@ -68,6 +88,9 @@ struct SegmentChecks {
         let trimDuration = try await AVURLAsset(url: joinedTrim).load(.duration).seconds
         precondition(abs(trimDuration - 1.4) < 0.1)
         let single = try RecordingSegments(destination: root.appendingPathComponent("single.mp4"))
+        let reserved = RecordingSegments.availableDestination(
+            single.destination, reservingSegments: true)
+        precondition(reserved.lastPathComponent == "single-2.mp4")
         let part = single.nextURL
         try FileManager.default.copyItem(at: first, to: part)
         single.append(part, bytes: 100)
