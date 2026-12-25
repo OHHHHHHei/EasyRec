@@ -50,14 +50,14 @@ import subprocess
 import sys
 
 # Decode the timeline to check that each track goes quiet only when absent.
-def peaks(name, index):
+def peaks(name, index, trim=0):
     samples = array.array("h")
     samples.frombytes(subprocess.check_output([
         "ffmpeg", "-v", "error", "-i", str(pathlib.Path(sys.argv[1]) / name),
         "-map", f"0:a:{index}", "-af", "aresample=async=1:first_pts=0",
         "-ar", "8000", "-ac", "1", "-f", "s16le", "-",
     ]))
-    return [max(map(abs, samples[t:t + 4000])) for t in (2000, 10000, 18000)]
+    return [max(map(abs, samples[t - trim:t - trim + 4000])) for t in (2000, 10000, 18000)]
 
 for name, index in [("joined.mp4", 0), ("joined.mp4", 1), ("muted.mp4", 1), ("mic-only.mp4", 0)]:
     before, during, after = peaks(name, index)
@@ -81,7 +81,18 @@ for name, expected in [("saved-30-1.mp4", 3), ("saved-30-2.mp4", 6), ("saved-60-
         assert pixels and max(pixels) > 100, name
 print("PASS: Single and joined recordings preserve the static tail in other players")
 
-for name in ("joined.mp4", "trimmed-joined.mp4", "saved-30-2.mp4", "saved-60-2.mp4"):
+# A 0.7 s trim inside the green middle section must contain only green frames.
+frames = subprocess.check_output([
+    "ffmpeg", "-v", "error", "-xerror", "-i", str(pathlib.Path(sys.argv[1]) / "joined-trim-2.mp4"),
+    "-vf", "scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+])
+assert frames and all(g > r and g > b for r, g, b in zip(frames[::3], frames[1::3], frames[2::3]))
+for index in (0, 1):
+    before, during, after = peaks("joined-trim.mp4", index, trim=2000)
+    assert before > 500 and during < 50 and after > 500
+print("PASS: Trimmed frames exclude both ends and preserve two audio tracks and silence")
+
+for name in ("joined.mp4", "trimmed-joined.mp4", "saved-30-2.mp4", "saved-60-2.mp4", "joined-trim.mp4"):
     path = pathlib.Path(sys.argv[1]) / name
     result = subprocess.check_output([
         "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_packets",

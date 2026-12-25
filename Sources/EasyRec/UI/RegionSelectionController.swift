@@ -74,6 +74,14 @@ private final class RegionSelectionView: NSView {
     private let bar = NSStackView()
     private let sizeLabel = NSTextField(labelWithString: "")
     private let safeArea: CGRect
+    private let ratioPicker = NSSegmentedControl(
+        labels: RegionAspect.allCases.map {
+            $0 == .free ? localized("自由", "Free") : $0.rawValue
+        }, trackingMode: .selectOne, target: nil, action: nil)
+    private let reset = NSButton()
+    private let confirm = NSButton()
+    private var aspect = RegionAspect.free
+    private var ratioSource: CGRect?
 
     init(screen: NSScreen, initial: CGRect?) {
         // Keep the controls out of the menu bar, notch and Dock.
@@ -93,14 +101,22 @@ private final class RegionSelectionView: NSView {
         bar.layer?.cornerRadius = 12
         sizeLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         bar.addArrangedSubview(sizeLabel)
-        let reset = NSButton(
-            title: localized("重选", "Reset"), target: self, action: #selector(resetSelection))
+        ratioPicker.selectedSegment = 0
+        ratioPicker.controlSize = .small
+        ratioPicker.toolTip = localized("选区比例", "Aspect Ratio")
+        ratioPicker.target = self
+        ratioPicker.action = #selector(changeAspect)
+        bar.addArrangedSubview(ratioPicker)
+        reset.title = localized("重选", "Reset")
+        reset.action = #selector(resetSelection)
+        reset.target = self
         reset.toolTip = localized(
             "删除当前选区并重新框选（Delete）", "Clear the selection and start again (Delete)")
         let cancel = NSButton(
             title: localized("取消", "Cancel"), target: self, action: #selector(cancelSelection))
-        let confirm = NSButton(
-            title: localized("确认", "Confirm"), target: self, action: #selector(confirmSelection))
+        confirm.title = localized("确认", "Confirm")
+        confirm.action = #selector(confirmSelection)
+        confirm.target = self
         confirm.keyEquivalent = "\r"
         for button in [reset, cancel, confirm] {
             button.bezelStyle = .rounded
@@ -151,8 +167,8 @@ private final class RegionSelectionView: NSView {
                     handle.hitArea.intersection(bounds),
                     cursor: .frameResize(position: handle.position, directions: .all))
             }
-            if !bar.isHidden { addCursorRect(bar.frame, cursor: .arrow) }
         }
+        if !bar.isHidden { addCursorRect(bar.frame, cursor: .arrow) }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -167,6 +183,7 @@ private final class RegionSelectionView: NSView {
         } else {
             action = .draw
         }
+        ratioSource = nil
         drag = (action, point, selection)
         bar.isHidden = true
     }
@@ -177,11 +194,13 @@ private final class RegionSelectionView: NSView {
         let delta = CGSize(width: point.x - drag.start.x, height: point.y - drag.start.y)
         switch drag.action {
         case .draw:
-            selection = CaptureRegion.rectangle(from: drag.start, to: point, in: bounds)
+            selection = CaptureRegion.rectangle(
+                from: drag.start, to: point, in: bounds, aspect: aspect)
         case .move:
             selection = CaptureRegion.moved(drag.original, by: delta, in: bounds)
         case .resize(let handle):
-            selection = CaptureRegion.resized(drag.original, handle: handle, by: delta, in: bounds)
+            selection = CaptureRegion.resized(
+                drag.original, handle: handle, by: delta, in: bounds, aspect: aspect)
         }
         needsDisplay = true
     }
@@ -198,8 +217,19 @@ private final class RegionSelectionView: NSView {
         updateControls()
     }
 
+    @objc private func changeAspect() {
+        aspect = RegionAspect.allCases[ratioPicker.selectedSegment]
+        // Switching between presets should not keep shrinking the original box.
+        let box = ratioSource ?? selection
+        ratioSource = box
+        selection = CaptureRegion.centered(box, aspect: aspect, in: bounds)
+        window?.makeFirstResponder(self)
+        updateControls()
+    }
+
     @objc private func resetSelection() {
         selection = .zero
+        ratioSource = nil
         window?.makeFirstResponder(self)
         updateControls()
     }
@@ -216,7 +246,9 @@ private final class RegionSelectionView: NSView {
         guard drag == nil else { return }
         if selection.isEmpty {
             if event.keyCode == 49 {
-                selection = bounds.insetBy(dx: bounds.width / 4, dy: bounds.height / 4).integral
+                let box = bounds.insetBy(dx: bounds.width / 4, dy: bounds.height / 4).integral
+                ratioSource = box
+                selection = CaptureRegion.centered(box, aspect: aspect, in: bounds)
                 updateControls()
             }
             return
@@ -232,9 +264,11 @@ private final class RegionSelectionView: NSView {
         case 126: delta = CGSize(width: 0, height: -step)
         default: return super.keyDown(with: event)
         }
+        ratioSource = nil
         if event.modifierFlags.contains(.option) {
             let corner = CGPoint(x: selection.maxX, y: selection.maxY)
-            selection = CaptureRegion.resized(selection, handle: corner, by: delta, in: bounds)
+            selection = CaptureRegion.resized(
+                selection, handle: corner, by: delta, in: bounds, aspect: aspect)
         } else {
             selection = CaptureRegion.moved(selection, by: delta, in: bounds)
         }
@@ -248,8 +282,14 @@ private final class RegionSelectionView: NSView {
     }
 
     private func updateControls() {
-        bar.isHidden = selection.isEmpty
-        if !bar.isHidden {
+        bar.isHidden = false
+        for item in [sizeLabel, reset, confirm] as [NSView] { item.isHidden = selection.isEmpty }
+        if selection.isEmpty {
+            let size = bar.fittingSize
+            bar.frame = CGRect(
+                x: safeArea.midX - size.width / 2, y: safeArea.minY + 42,
+                width: size.width, height: size.height)
+        } else {
             sizeLabel.stringValue = dimensions
             let size = bar.fittingSize
             let x = min(

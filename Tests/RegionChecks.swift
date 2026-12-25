@@ -35,6 +35,45 @@ struct RegionChecks {
         precondition(smallest == CGRect(x: 384, y: 80, width: 16, height: 16))
         print("PASS: Region drawing, movement, resizing, minimum size and screen boundaries")
 
+        for aspect in RegionAspect.allCases where aspect != .free {
+            let ratio = aspect.ratio!
+            func check(_ rect: CGRect) {
+                precondition(bounds.insetBy(dx: -0.001, dy: -0.001).contains(rect))
+                precondition(abs(rect.width / rect.height - ratio) < 0.0001)
+                precondition(min(rect.width, rect.height) >= CaptureRegion.minimumSide - 0.001)
+            }
+            let origin = CGPoint(x: 660, y: 500)
+            for end in [CGPoint(x: -10, y: -5), CGPoint(x: 2000, y: 1000)] {
+                let rect = CaptureRegion.rectangle(
+                    from: origin, to: end, in: bounds, aspect: aspect)
+                check(rect)
+                precondition(rect.minX == origin.x || rect.maxX == origin.x)
+                precondition(rect.minY == origin.y || rect.maxY == origin.y)
+            }
+            let r = CaptureRegion.centered(forward, aspect: aspect, in: bounds)
+            check(r)
+            precondition(r.midX == forward.midX && r.midY == forward.midY)
+            check(CaptureRegion.centered(smallest, aspect: aspect, in: bounds))
+            for x in [r.minX, r.midX, r.maxX] {
+                for y in [r.minY, r.midY, r.maxY] where x != r.midX || y != r.midY {
+                    let handle = CGPoint(x: x, y: y)
+                    for step: CGFloat in [-2000, -1, 1, 2000] {
+                        let changed = CaptureRegion.resized(
+                            r, handle: handle, by: CGSize(width: step, height: step),
+                            in: bounds, aspect: aspect)
+                        check(changed)
+                        let fixedX =
+                            x == r.minX ? changed.maxX : x == r.maxX ? changed.minX : changed.midX
+                        let fixedY =
+                            y == r.minY ? changed.maxY : y == r.maxY ? changed.minY : changed.midY
+                        precondition(abs(fixedX - (2 * r.midX - x)) < 0.001)
+                        precondition(abs(fixedY - (2 * r.midY - y)) < 0.001)
+                    }
+                }
+            }
+        }
+        print("PASS: Four locked aspect ratios, centered crop and eight resize handles")
+
         let name = "EasyRec.RegionTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
