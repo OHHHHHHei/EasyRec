@@ -9,6 +9,11 @@ struct EasyRecApp: App {
     var body: some Scene {
         MenuBarExtra {
             Text(recorder.phase == .finishing ? recorder.savingStatus : recorder.phase.title)
+            if let space = recorder.space, space.isLow {
+                Label(
+                    localized("磁盘空间不足 · ", "Low disk space · ") + space.label,
+                    systemImage: "exclamationmark.triangle.fill")
+            }
             if recorder.phase == .countdown {
                 Button(localized("取消倒计时", "Cancel Countdown")) { recorder.cancelCountdown() }
             }
@@ -47,6 +52,23 @@ struct EasyRecApp: App {
             if recorder.recoveryDirectory != nil {
                 Button(localized("打开保留的录制片段", "Open Saved Segments")) { recorder.revealRecovery() }
             }
+            if recorder.phase == .idle && !recorder.recoveries.isEmpty {
+                Menu(localized("未完成的录制", "Unfinished Recordings")) {
+                    ForEach(recorder.recoveries) { item in
+                        Menu(item.destination.lastPathComponent) {
+                            Button(localized("恢复到当前保存位置", "Recover to Current Folder")) {
+                                Task { await recorder.recover(item) }
+                            }
+                            Button(localized("打开录制片段", "Open Segments")) {
+                                NSWorkspace.shared.open(item.directory)
+                            }
+                            Button(localized("移出列表并保留文件", "Forget and Keep Files")) {
+                                recorder.forgetRecovery(item)
+                            }
+                        }
+                    }
+                }
+            }
             Button(localized("显示 EasyRec", "Show EasyRec")) {
                 RecorderWindowController.shared.show()
             }
@@ -64,7 +86,8 @@ struct EasyRecApp: App {
             case .recording, .paused, .switchingMicrophone:
                 let duration = recorder.formattedDuration
                 let time = duration.hasPrefix("00:") ? String(duration.dropFirst(3)) : duration
-                let symbol = recorder.phase == .paused ? "⏸︎" : "●"
+                let symbol =
+                    recorder.space?.isLow == true ? "⚠︎" : (recorder.phase == .paused ? "⏸︎" : "●")
                 Text(verbatim: "\(symbol) \(time)")
                     .monospacedDigit()
                     .accessibilityLabel("EasyRec · \(recorder.phase.title) · \(duration)")

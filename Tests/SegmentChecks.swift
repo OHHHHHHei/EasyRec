@@ -20,6 +20,7 @@ struct SegmentChecks {
             precondition(abs(seconds - Double(count * 3)) < 0.05, "Static tail was lost")
         }
 
+        try await checkRecovery(in: root)
         let first = root.appendingPathComponent("first.mp4")
         let silent = root.appendingPathComponent("silent.mp4")
         let second = root.appendingPathComponent("second.mp4")
@@ -132,5 +133,45 @@ struct SegmentChecks {
         print(
             "PASS: Segment concatenation, two audio tracks, silent gap, single-file save and failure preservation"
         )
+    }
+
+    @MainActor
+    static func checkRecovery(in root: URL) async throws {
+        let suite = "EasyRec.Recovery.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = PendingRecording(
+            destination: root.appendingPathComponent("aborted.mp4"), framesPerSecond: 60)
+        let second = PendingRecording(
+            destination: root.appendingPathComponent("other.mp4"), framesPerSecond: 30)
+        PendingRecording.save([first, second], to: defaults)
+        let restored = PendingRecording.load(from: UserDefaults(suiteName: suite)!)
+        precondition(restored.map(\.id) == [first.id, second.id])
+        precondition(restored[0].framesPerSecond == 60)
+        let fm = FileManager.default
+        try fm.createDirectory(at: first.directory, withIntermediateDirectories: true)
+        for name in ["part-10.mp4", "part-2.mp4", "unrelated.mp4"] {
+            try fm.copyItem(
+                at: root.appendingPathComponent("silent.mp4"),
+                to: first.directory.appendingPathComponent(name))
+        }
+        let invalid = first.directory.appendingPathComponent("part-11.mp4")
+        try Data("unfinalized".utf8).write(to: invalid)
+        let session = try await restored[0].loadSegments()
+        precondition(session.files.map(\.lastPathComponent) == ["part-2.mp4", "part-10.mp4"])
+        precondition(session.skippedParts == 1 && session.bytes > 0)
+        let saved = try await session.save()
+        let duration = try await AVURLAsset(url: saved).load(.duration).seconds
+        precondition(abs(duration - 2) < 0.1)
+        precondition(fm.fileExists(atPath: invalid.path))
+        precondition(
+            fm.fileExists(atPath: first.directory.appendingPathComponent("unrelated.mp4").path))
+        PendingRecording.save([second], to: defaults)
+        precondition(PendingRecording.load(from: defaults).map(\.id) == [second.id])
+        precondition(RecordingSpace(bytes: 999_999_999).isLow)
+        precondition(!RecordingSpace(bytes: 1_000_000_000).isLow)
+        let space = await RecordingSpace.read(in: root.appendingPathComponent("not-created"))
+        precondition(space != nil)
+        print("PASS: Restart recovery, ordered clips, preserved unreadable files and disk space")
     }
 }

@@ -252,6 +252,10 @@ struct RecorderToolbar: View {
                     }
                     .font(.system(size: 12)).padding(16).frame(width: 300)
                 }
+            } else if canConfigure && !recorder.canStart && recorder.lastRecording == nil
+                && !recorder.recoveries.isEmpty
+            {
+                RecordingRecoveryButton(recorder: recorder)
             } else {
                 Circle()
                     .fill(
@@ -278,6 +282,16 @@ struct RecorderToolbar: View {
                 }
             }
             Spacer(minLength: 4)
+            if let space = recorder.space, space.isLow,
+                recorder.canStop || recorder.canStart
+                    || (canConfigure && recorder.lastRecording == nil)
+            {
+                Label(space.label, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).fixedSize()
+                    .help(
+                        localized("保存位置的可用空间不足 1 GB", "Less than 1 GB left on the recording volume")
+                    )
+            }
             if recorder.phase == .choosing || recorder.phase == .choosingRegion
                 || recorder.phase == .countdown
             {
