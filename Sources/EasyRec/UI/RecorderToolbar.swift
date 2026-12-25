@@ -234,6 +234,11 @@ struct RecorderToolbar: View {
                         fromByteCount: Int64(recorder.fileBytes), countStyle: .file)
                 )
                 .monospacedDigit()
+            } else if recorder.canRetryExport {
+                Button("重试保存") { Task { await recorder.retryExport() } }
+                    .buttonStyle(.plain).foregroundStyle(RecorderAppearance.selectionColor)
+            } else if let progress = recorder.exportProgress {
+                ProgressView(value: progress).frame(width: 102).controlSize(.small)
             } else if recorder.lastRecording != nil && canConfigure && !recorder.canStart {
                 Button("播放") { recorder.playRecording() }.buttonStyle(.plain)
                 Button("文件") { recorder.revealRecording() }.buttonStyle(.plain)
@@ -254,7 +259,7 @@ struct RecorderToolbar: View {
         case .recording: return recorder.formattedDuration
         case .pausing: return "正在暂停…"
         case .paused: return "已暂停 · \(recorder.formattedDuration)"
-        case .finishing: return "正在保存…"
+        case .finishing: return recorder.savingStatus
         case .stopFailed: return "停止失败，请重试"
         case .idle:
             return recorder.lastRecording != nil ? "录制已保存" : "选择屏幕或窗口，开始录制"

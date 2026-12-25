@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Render silent gaps in single-track exports for decoders that replay audio across MP4 edits.
+- Report progress for multi-segment exports. Retry a failed save in the current folder or choose another folder before retrying.
+- Keep the previous target when a replacement is cancelled. Remember the last confirmed crop per display, with a setting to clear saved regions.
+- Reset the input-test button when microphone access fails or the device disconnects.
+
 - Choose a display or region from the toolbar menu. Move and resize a crop before recording, then reopen it without another picker round trip.
 - Show the selected target, output pixels and an on-demand still preview.
 - Show countdown, elapsed time and pause state in the menu bar.
