@@ -21,6 +21,10 @@ struct SegmentChecks {
             precondition(range.end.seconds > 2.8, "Audio did not survive the silent middle segment")
         }
 
+        let systemOnly = root.appendingPathComponent("system.mp4")
+        try await RecordingSegments.concatenate(
+            [first, systemOnly, second], to: root.appendingPathComponent("muted.mp4"))
+
         // Passthrough trimming can retain compressed GOP samples outside an edit.
         // Joining those edits must produce a clean timeline for other MP4 players.
         let trimmed = root.appendingPathComponent("trimmed.mp4")

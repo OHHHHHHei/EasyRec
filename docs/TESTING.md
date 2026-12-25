@@ -11,7 +11,9 @@ The standalone Swift runner checks Retina pixel conversion, the 3840-pixel limit
 
 Preferences checks use an isolated defaults domain to verify first-launch values, persistence, and supported frame-rate/countdown options. For controls, check that Escape or the record button cancels the countdown without creating a recording, and that Command-Shift-R and Command-Shift-E work while another app is active. The settings panel reports hot-key registration conflicts.
 
-Region checks cover reverse drags and clipping to screen-local bounds. Manually check region selection on Retina and secondary displays, including Escape cancellation. Region capture uses the system sharing picker followed by a crop overlay on the selected display, and requires macOS 15.2 or newer. In microphone settings, test the default and an external input, close the popover to stop metering, then disconnect the selected device: the app should ask for a new device rather than silently recording another input.
+Shortcut checks use a separate defaults domain to exercise swaps and all 180 supported combinations. Configuration checks compare the preview and recording crop, convert a generated BGRA buffer into a preview frame, and verify microphone toggles with system audio on and off. They do not activate the picker or open a microphone.
+
+Region checks cover reverse drags, movement, resizing, minimum size and clipping to screen-local bounds. Manually check region selection on Retina and secondary displays, including Escape cancellation. Region capture uses the system sharing picker followed by a crop overlay on the selected display, and requires macOS 15.2 or newer. In microphone settings, test the default and an external input, close the popover to stop metering, then disconnect the selected device: the app should ask for a new device rather than silently recording another input.
 
 The application build checks compilation and bundle packaging. Neither command proves that macOS permissions, recorded audio, or file playback work.
 
@@ -32,7 +34,11 @@ Use a short recording with non-personal content. Confirm the selected source, st
 | Cursor disabled | The pointer is omitted from the recording |
 | Custom save folder | The file appears in the chosen folder; the setting survives a restart |
 | Repeated recording | A second recording starts after the first file finishes saving |
-| Hidden toolbar | The menu bar can stop recording and reopen the toolbar |
+| Region editing | Move and resize with the mouse and keyboard. Reopen a confirmed region, cancel an adjustment and check the previous size is retained |
+| Preview | Refresh a still, close it and record the same target. Compare the file dimensions and crop with the preview |
+| Hidden toolbar | The menu bar shows the countdown and elapsed time, freezes on pause, resumes and stops the recording |
+| Microphone | Mute and restore during capture and while paused. Check the saved audio with and without system sound, and check the next recording retains the preferred input |
+| Global shortcuts | Swap actions, restart, check the keys from another app, reject duplicates and restore defaults |
 | Cancel selection | The app returns to a usable idle state |
 
 Long recordings, device changes, low disk space, and capture interruptions need separate manual checks when changes affect those paths.
@@ -50,7 +56,7 @@ This is not a compatibility or performance certification. Audio synchronization,
 
 With FFmpeg installed, run `zsh scripts/test-media.sh`. It generates non-personal video/audio fixtures, concatenates three one-second segments (including a silent middle segment), checks both audio tracks and the final duration, checks strictly ordered video decode timestamps including trimmed H.264 joins, decodes the result, and verifies single-segment saving and source retention on a destination collision. Generated media stays under ignored `build/` for inspection.
 
-A successful synthetic media check does not certify live audio synchronization or device hot-unplug recovery. The live checks below cover the current integrated branch.
+A successful synthetic media check does not certify live audio synchronization or device hot-unplug recovery. The dated checks below describe earlier builds. They do not validate the unreleased features.
 
 
 On the integrated feature branch, the app was opened and the microphone input meter showed live values and returned to zero when stopped. A real window session passed countdown cancellation, recording, pause, resume, a second pause and stopping while paused. The resulting 46.08-second H.264 MP4 decoded successfully; this run had both audio inputs disabled. The region overlay opened through the system picker and Escape restored the toolbar. Automated Command-Shift-P injection reached TextEdit's Page Setup command instead of the recorder. On the final build, the user physically confirmed that Command-Shift-E hides and shows EasyRec from another foreground app. Physical start/stop and pause/resume shortcuts remain to be checked. Multi-display crop accuracy still needs a completed drag-and-record check.

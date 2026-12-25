@@ -1,0 +1,54 @@
+import ScreenCaptureKit
+
+@main
+struct ConfigurationChecks {
+    static func main() throws {
+        let region = CGRect(x: 50, y: 20, width: 650, height: 417)
+        let size = try CaptureGeometry.fit(width: region.width, height: region.height, scale: 2)
+        precondition(size == CaptureGeometry(width: 1300, height: 834))
+        let config = PreviewFrame.configuration(size: size, region: region, showsCursor: false)
+        precondition(config.sourceRect == region && !config.showsCursor)
+        precondition(config.width == 522 && config.height == 336)
+        precondition(!config.capturesAudio && !config.captureMicrophone)
+
+        // Feed the same conversion used by SCStream without opening a display or a microphone.
+        var buffer: CVPixelBuffer?
+        let result = CVPixelBufferCreate(
+            nil, config.width, config.height, kCVPixelFormatType_32BGRA, nil, &buffer)
+        precondition(result == kCVReturnSuccess)
+        guard let buffer else { fatalError("Missing test buffer") }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        memset(CVPixelBufferGetBaseAddress(buffer), 0xff, CVPixelBufferGetDataSize(buffer))
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        let frame = PreviewFrame.image(from: buffer)
+        precondition(frame?.width == config.width && frame?.height == config.height)
+
+        let small = PreviewFrame.configuration(
+            size: CaptureGeometry(width: 160, height: 90), region: nil, showsCursor: true)
+        precondition(small.width == 160 && small.height == 90 && small.showsCursor)
+        let suite = "EasyRec.ConfigurationChecks.\(UUID().uuidString)"
+        let store = UserDefaults(suiteName: suite)!
+        defer { store.removePersistentDomain(forName: suite) }
+        var preferences = RecorderPreferences(defaults: store)
+        preferences.microphoneDeviceID = "test-input"
+        for systemAudio in [true, false] {
+            preferences.systemAudio = systemAudio
+            for microphone in [true, false] {
+                preferences.microphone = microphone
+                for muted in [false, true, false] {
+                    let segment = preferences.recordingConfiguration(
+                        size: size, region: region, muted: muted)
+                    precondition(segment.capturesAudio == systemAudio)
+                    precondition(segment.captureMicrophone == (microphone && !muted))
+                    if segment.captureMicrophone {
+                        precondition(segment.microphoneCaptureDeviceID == "test-input")
+                    }
+                    precondition(segment.sourceRect == config.sourceRect)
+                    precondition(segment.width == 1300 && segment.height == 834)
+                }
+            }
+        }
+        print("PASS: Mute and restore preserve system sound, microphone selection and crop")
+        print("PASS: Preview crop, Retina scaling, silent configuration and frame conversion")
+    }
+}

@@ -12,3 +12,13 @@ build/preferences-checks
 swiftc Sources/EasyRec/Capture/CaptureRegion.swift \
     Tests/RegionChecks.swift -o build/region-checks
 build/region-checks
+swiftc Sources/EasyRec/App/RecordingShortcut.swift \
+    Tests/ShortcutChecks.swift -o build/shortcut-checks
+build/shortcut-checks
+swiftc Sources/EasyRec/Capture/CaptureGeometry.swift \
+    Sources/EasyRec/Capture/RecordingState.swift \
+    Sources/EasyRec/Capture/PreviewFrame.swift \
+    Sources/EasyRec/Capture/RecorderPreferences.swift \
+    Sources/EasyRec/Capture/RecordingConfiguration.swift \
+    Tests/ConfigurationChecks.swift -o build/configuration-checks
+build/configuration-checks

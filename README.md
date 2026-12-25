@@ -9,10 +9,12 @@
 
 EasyRec keeps everyday screen recording close at hand. Choose a screen or window, turn on the audio you need, and save a video straight to your folder.
 
+> This guide describes the development build. The 0.2.1 download predates previews, adjustable regions, the menu bar timer, microphone muting and custom shortcuts. Build from source to try them.
+
 ## Features
 
 - A compact, movable toolbar with a bright glass surface.
-- Screen and window capture through the macOS sharing picker.
+- Screen and window capture with a target label, output dimensions and an on-demand preview.
 - Independent system audio and microphone switches, input-device selection and an opt-in level test.
 - Region capture (macOS 15.2+) using the system sharing picker before cropping.
 - Pause/resume with a single final MP4 that excludes paused time.
@@ -20,7 +22,7 @@ EasyRec keeps everyday screen recording close at hand. Choose a screen or window
 - 30 or 60 fps, with an optional mouse pointer.
 - H.264 / MP4 output, scaled proportionally to a maximum long edge of 3840 pixels.
 - A remembered save folder, automatic filenames, and quick playback or Finder access.
-- Menu bar controls that remain available when the toolbar is hidden.
+- A menu bar timer and controls for pausing, muting and stopping while the toolbar is hidden.
 
 Recordings stay on your Mac. The app has no account service, analytics, or upload feature.
 
@@ -56,9 +58,17 @@ The local development build is not Developer ID signed or notarized. For univers
 
 The gear opens the save folder, frame rate, and pointer settings. New installations save to `~/Movies/EasyRec`; your chosen folder is remembered. The × hides the toolbar. Reopen it from the menu bar or Dock, and use the menu bar to stop a recording while it is hidden.
 
-Right-click **屏幕** or choose region capture in Settings. Confirm a display in the system picker, then drag a rectangle on it; release to confirm or press Escape to cancel.
+### Check the frame
 
-Global hotkeys: **Command-Shift-R** starts/stops recording or cancels a countdown; **Command-Shift-E** shows/hides the toolbar; **Command-Shift-P** pauses/resumes. These shortcuts are fixed; settings report conflicts.
+Open the arrow beside **屏幕** and choose **框选区域…**. Confirm the display, then drag a rectangle or press Space for a centered selection. Drag inside to move it or drag an edge or corner to resize. Arrow keys move the selection. Option plus arrows resizes it. Add Shift for 10-point steps. Return confirms, Delete resets and Escape cancels.
+
+The toolbar shows the output size in pixels. Click **预览** for a still frame that stays in memory. Click **区域** to adjust the same crop again. Cancelling an adjustment keeps the previous crop.
+
+### Control the recording
+
+Enable the microphone before recording to mute or restore it from the toolbar or menu bar, even while paused. This keeps the system audio setting and the next recording's microphone preference intact. Switching during capture starts a new segment, which may briefly interrupt audio and video. EasyRec joins the segments into one MP4 when you stop.
+
+By default **Command-Shift-R** starts or stops recording and cancels a countdown, **Command-Shift-E** toggles the toolbar and **Command-Shift-P** pauses or resumes. Edit or reset these bindings under **设置 → 全局快捷键** and click **保存**. If a combination is duplicated or unavailable, the previous bindings stay active.
 
 Microphone settings are also available by right-clicking the microphone tile. The level test starts only after you request it, never saves or plays audio, and stops when its popover closes. Microphone access is requested for recording or an explicit input test. macOS handles screen-sharing selection and any required permissions. Settings apply to the next recording.
 
@@ -71,7 +81,7 @@ zsh scripts/test.sh
 zsh scripts/build-app.sh
 ```
 
-The standalone checks cover capture dimensions, region coordinates and preference persistence without XCTest. With FFmpeg installed, run `zsh scripts/test-media.sh` for segment concatenation, two-track audio and failed-save preservation checks. Actual video, audio, and permission behavior need an interactive check on macOS.
+The standalone checks cover capture dimensions, crop editing, shortcut persistence, preview conversion and microphone configuration without XCTest. With FFmpeg installed, run `zsh scripts/test-media.sh` for segment concatenation, two-track audio and failed-save preservation checks. Actual video, audio, and permission behavior need an interactive check on macOS.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Testing](docs/TESTING.md)

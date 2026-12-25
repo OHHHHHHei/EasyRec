@@ -7,22 +7,29 @@ struct EasyRecApp: App {
     @StateObject private var recorder = RecorderModel.shared
 
     var body: some Scene {
-        MenuBarExtra(
-            "EasyRec", systemImage: recorder.phase.isBusy ? "record.circle.fill" : "record.circle"
-        ) {
+        MenuBarExtra {
             Text(recorder.phase.title)
             if recorder.phase == .countdown {
                 Button("取消倒计时") { recorder.cancelCountdown() }
             }
             if recorder.canStop {
                 Text(recorder.formattedDuration)
-                Button("停止录制") { Task { await recorder.stop() } }
+                Button(recorder.phase == .stopFailed ? "重试停止" : "停止并保存") {
+                    Task { await recorder.stop() }
+                }
             }
             if recorder.canPause {
                 Button(recorder.phase == .paused ? "继续录制" : "暂停录制") {
                     Task { await recorder.togglePause() }
                 }
+                if recorder.preferences.microphone {
+                    Button(recorder.isMicrophoneMuted ? "恢复麦克风" : "静音麦克风") {
+                        Task { await recorder.toggleMicrophoneMute() }
+                    }
+                    .disabled(!recorder.canToggleMicrophone)
+                }
             }
+            Divider()
             if recorder.recoveryDirectory != nil {
                 Button("打开保留的录制片段") { recorder.revealRecovery() }
             }
@@ -33,6 +40,22 @@ struct EasyRecApp: App {
             }
             Divider()
             Button("退出") { NSApp.terminate(nil) }
+        } label: {
+            switch recorder.phase {
+            case .recording, .paused, .switchingMicrophone:
+                let duration = recorder.formattedDuration
+                let time = duration.hasPrefix("00:") ? String(duration.dropFirst(3)) : duration
+                let symbol = recorder.phase == .paused ? "⏸︎" : "●"
+                Text(verbatim: "\(symbol) \(time)")
+                    .monospacedDigit()
+                    .accessibilityLabel("EasyRec，\(recorder.phase.title)，\(duration)")
+            case .countdown:
+                Text("\(recorder.countdownRemaining) 秒后录制").monospacedDigit()
+            case .requestingMicrophone, .starting, .pausing, .finishing, .stopFailed:
+                Text(recorder.phase.title)
+            case .idle, .choosing, .choosingDestination, .choosingRegion:
+                Image(systemName: "record.circle").accessibilityLabel("EasyRec")
+            }
         }
     }
 }
