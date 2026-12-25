@@ -8,12 +8,14 @@ struct PreferencesChecks {
         defer { defaults.removePersistentDomain(forName: name) }
         var settings = RecorderPreferences(defaults: defaults)
         precondition(settings.systemAudio && !settings.microphone && settings.showsCursor)
+        precondition(!settings.showMouseClicks)
         precondition(settings.framesPerSecond == 30 && settings.countdownSeconds == 3)
         precondition(!settings.autoHideToolbar)
         settings.autoHideToolbar = true
         settings.systemAudio = false
         settings.microphone = true
         settings.showsCursor = false
+        settings.showMouseClicks = true
         settings.framesPerSecond = 60
         settings.countdownSeconds = 0
         settings.microphoneDeviceID = "test-external-microphone"

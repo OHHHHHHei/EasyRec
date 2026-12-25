@@ -30,6 +30,13 @@ struct ConfigurationChecks {
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
         var preferences = RecorderPreferences(defaults: store)
+        let ordinary = preferences.recordingConfiguration(size: size, region: nil, muted: false)
+        precondition(!ordinary.showMouseClicks && ordinary.showsCursor)
+        preferences.showsCursor = false
+        preferences.showMouseClicks = true
+        let highlighted = preferences.recordingConfiguration(size: size, region: nil, muted: false)
+        precondition(highlighted.showMouseClicks && !highlighted.showsCursor)
+        precondition(highlighted.pixelFormat == kCVPixelFormatType_32BGRA)
         preferences.microphoneDeviceID = "test-input"
         for systemAudio in [true, false] {
             preferences.systemAudio = systemAudio
@@ -44,10 +51,12 @@ struct ConfigurationChecks {
                         precondition(segment.microphoneCaptureDeviceID == "test-input")
                     }
                     precondition(segment.sourceRect == config.sourceRect)
+                    precondition(segment.showMouseClicks && !segment.showsCursor)
                     precondition(segment.width == 1300 && segment.height == 834)
                 }
             }
         }
+        print("PASS: Click highlighting is opt-in and independent of cursor visibility across segments")
         print("PASS: Mute and restore preserve system sound, microphone selection and crop")
         print("PASS: Preview crop, Retina scaling, silent configuration and frame conversion")
     }
