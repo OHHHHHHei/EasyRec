@@ -694,3 +694,12 @@ extension RecorderModel: SCStreamDelegate {
         }
     }
 }
+
+#if EASYREC_CAPTURE_TEST
+extension RecorderModel {
+    func selectTestWindow(_ window: SCWindow, crop: CGRect) {
+        filter = SCContentFilter(desktopIndependentWindow: window)
+        region = crop
+    }
+}
+#endif

@@ -1,0 +1,170 @@
+import AVFoundation
+import AppKit
+import ScreenCaptureKit
+
+private struct Failure: Error, CustomStringConvertible {
+    let description: String
+    init(_ message: String) { description = message }
+}
+
+/// The only capture source is a nonactivating panel outside every display.
+@MainActor
+private final class TestPattern: NSView {
+    var position: CGFloat = 0
+
+    override func draw(_ dirtyRect: NSRect) {
+        bounds.insetBy(dx: 8, dy: 0).clip()
+        NSColor.systemBlue.setFill()
+        bounds.fill()
+        NSColor.white.setFill()
+        NSRect(x: position, y: 0, width: 40, height: bounds.height).fill()
+    }
+
+    func animate() async throws {
+        for step in 0..<24 {
+            position = CGFloat(30 + step * 16)
+            needsDisplay = true
+            displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+}
+
+@main
+@MainActor
+struct LiveCaptureChecks {
+    static let recorder = RecorderModel.shared
+
+    static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        Task {
+            do {
+                try await run()
+                exit(0)
+            } catch {
+                print("FAIL: \(error)")
+                exit(1)
+            }
+        }
+        app.run()
+    }
+
+    static func wait(for phase: RecordingPhase) async throws {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while recorder.phase != phase {
+            guard recorder.phase != .idle, ContinuousClock.now < deadline else {
+                throw Failure(recorder.issue ?? "Expected \(phase), got \(recorder.phase)")
+            }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+    }
+
+    static func run() async throws {
+        let mode = CommandLine.arguments[1]
+        if mode == "recover" {
+            guard let item = recorder.recoveries.first else {
+                throw Failure("No pending recording after relaunch")
+            }
+            let savedPart = item.directory.appendingPathComponent("part-1.mp4")
+            let original = try await AVURLAsset(url: savedPart).load(.duration)
+            await recorder.recover(item)
+            guard let file = recorder.lastRecording, recorder.recoveries.isEmpty else {
+                throw Failure(recorder.issue ?? "Recovery did not finish")
+            }
+            let restored = try await AVURLAsset(url: file).load(.duration)
+            guard abs(restored.seconds - original.seconds) < 0.1, original.seconds > 0.5 else {
+                throw Failure("Recovery lost recorded time")
+            }
+            print("PASS: Recovered a completed MP4 after process exit")
+            return
+        }
+
+        let panel = NSPanel(
+            contentRect: CGRect(x: 0, y: 0, width: 480, height: 270),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.isExcludedFromWindowsMenu = true
+        panel.hasShadow = false
+        panel.title = "EasyRec Test Pattern"
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+        let pattern = TestPattern(frame: CGRect(origin: .zero, size: panel.frame.size))
+        panel.contentView = pattern
+        // Some multi-display setups stop delivering frames for fully offscreen windows.
+        // Only the transparent margin overlaps a display, behind the desktop, without a shadow.
+        guard let left = NSScreen.screens.min(by: { $0.frame.minX < $1.frame.minX }) else {
+            throw Failure("An active graphical session is required")
+        }
+        panel.setFrameOrigin(
+            CGPoint(x: left.frame.minX - panel.frame.width + 2, y: left.frame.midY - 135))
+        let painted = panel.frame.insetBy(dx: 8, dy: 0)
+        guard !NSScreen.screens.contains(where: { $0.frame.intersects(painted) }) else {
+            throw Failure("Test panel is on a physical display")
+        }
+        panel.orderBack(nil)
+        defer { panel.orderOut(nil) }
+        panel.display()
+        try await Task.sleep(for: .milliseconds(200))
+        let content = try await SCShareableContent.currentProcess
+        guard let window = content.windows.first(where: {
+            $0.windowID == CGWindowID(panel.windowNumber) && $0.owningApplication?.processID == getpid()
+        }) else { throw Failure("WindowServer did not return the test panel") }
+
+        var settings = RecorderPreferences()
+        settings.microphone = false
+        settings.systemAudio = false
+        settings.showsCursor = false
+        settings.countdownSeconds = 0
+        settings.stopAfterMinutes = 0
+        settings.autoHideToolbar = false
+        recorder.preferences = settings
+        recorder.selectTestWindow(window, crop: CGRect(x: 20, y: 10, width: 400, height: 240))
+        guard let size = recorder.targetPixelSize else { throw Failure("Missing crop size") }
+        let motion = Task { try await pattern.animate() }
+        await recorder.start()
+        try await wait(for: .recording)
+        try await motion.value
+        await recorder.togglePause()
+        try await wait(for: .paused)
+        guard recorder.space != nil else { throw Failure("No disk space reading") }
+        if mode == "interrupt" {
+            // Exit after the first finalized segment, before a normal stop/export.
+            guard recorder.recoveries.count == 1 else { throw Failure("Missing recovery entry") }
+            UserDefaults.standard.synchronize()
+            return
+        }
+        let frozen = recorder.duration
+        try await Task.sleep(for: .seconds(1))
+        guard recorder.duration == frozen else { throw Failure("Pause clock advanced") }
+        let resumedMotion = Task { try await pattern.animate() }
+        await recorder.togglePause()
+        try await wait(for: .recording)
+        try await resumedMotion.value
+        try await Task.sleep(for: .seconds(2))
+        await recorder.stop()
+        try await wait(for: .idle)
+        guard recorder.recoveries.isEmpty else { throw Failure("Saved session still pending") }
+        try await checkMovie(size: size, seconds: recorder.duration)
+        print("PASS: Cropped live capture, pause, resume and static ending")
+    }
+
+    static func checkMovie(size: CaptureGeometry, seconds: Double) async throws {
+        guard let file = recorder.lastRecording, recorder.issue == nil else {
+            throw Failure(recorder.issue ?? "No file saved")
+        }
+        let asset = AVURLAsset(url: file)
+        let duration = try await asset.load(.duration).seconds
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        let video = try await asset.loadTracks(withMediaType: .video).first
+        let pixels = try await video?.load(.naturalSize)
+        print("\(file.lastPathComponent) · \(duration)s · \(size.width) × \(size.height)")
+        guard audio.isEmpty, pixels == CGSize(width: size.width, height: size.height),
+            abs(duration - seconds) < 0.35
+        else { throw Failure("Expected silent cropped video lasting \(seconds)s") }
+        let generator = AVAssetImageGenerator(asset: asset)
+        _ = try await generator.image(at: CMTime(seconds: duration - 0.2, preferredTimescale: 600))
+    }
+}

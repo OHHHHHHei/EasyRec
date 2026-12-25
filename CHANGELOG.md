@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Recover readable parts of interrupted recordings across restarts. Show free space in settings and warn when the recording volume has less than 1 GB available.
+
 ## 0.5.1 — 2026-12-25
 
 - Preserve the last still image through the end of a recording, including after pause and resume. This fixes clips that ended early in some players.

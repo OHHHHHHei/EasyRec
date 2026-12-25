@@ -26,6 +26,12 @@ Offline checks also exercise timer boundaries, language preferences, per-display
 
 The media runner also extends a one-second video to three seconds using MP4 edit metadata. It checks single and joined output durations with AVFoundation and ffprobe and decodes the static tail of 30 and 60 fps joins to check for black frames.
 
+## Background recording check
+
+Run `zsh scripts/test-capture.sh` in an interactive macOS session. This opt-in check captures a generated window belonging to the test process. The painted area is outside the displays, with a transparent margin behind the desktop to keep WindowServer delivering frames. No picker, keyboard events, microphone or system audio are used.
+
+The runner verifies the cropped MP4, paused time, a static ending and available space. It then exits while paused and recovers the finished segment in a new process. Each run uses its own preferences and prints its output folder under `build/`. The script requires WindowServer and runs separately from the offline CI checks.
+
 ## Interactive recording check
 
 Use a short recording with non-personal content. Confirm the selected source, start, stop, then play the resulting file.
