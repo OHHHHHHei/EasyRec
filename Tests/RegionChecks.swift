@@ -34,5 +34,27 @@ struct RegionChecks {
             by: CGSize(width: 500, height: -400), in: bounds)
         precondition(smallest == CGRect(x: 384, y: 80, width: 16, height: 16))
         print("PASS: Region drawing, movement, resizing, minimum size and screen boundaries")
+
+        let name = "EasyRec.RegionTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        var memory = RememberedRegions(defaults: defaults)
+        precondition(memory.enabled && memory.region(for: "A", in: bounds.size) == nil)
+        memory.save(forward, for: "A")
+        memory.save(moved, for: "B")
+        memory = RememberedRegions(defaults: defaults)
+        precondition(memory.region(for: "A", in: bounds.size) == forward)
+        precondition(memory.region(for: "B", in: bounds.size) == moved)
+        precondition(memory.region(for: "B", in: CGSize(width: 800, height: 600)) == nil)
+        memory.save(nudged, for: "A")
+        precondition(memory.region(for: "A", in: bounds.size) == nudged)
+        memory.enabled = false
+        memory = RememberedRegions(defaults: defaults)
+        precondition(!memory.enabled)
+        memory.save(forward, for: "A")
+        memory.enabled = true
+        precondition(memory.region(for: "A", in: bounds.size) == nil)
+        precondition(memory.region(for: "B", in: bounds.size) == nil)
+        print("PASS: Per-display region memory, changed bounds, disabling and clearing")
     }
 }

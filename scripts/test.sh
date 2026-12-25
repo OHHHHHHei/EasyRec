@@ -10,6 +10,7 @@ swiftc Sources/EasyRec/Capture/RecorderPreferences.swift \
     Tests/PreferencesChecks.swift -o build/preferences-checks
 build/preferences-checks
 swiftc Sources/EasyRec/Capture/CaptureRegion.swift \
+    Sources/EasyRec/Capture/RememberedRegions.swift \
     Tests/RegionChecks.swift -o build/region-checks
 build/region-checks
 swiftc Sources/EasyRec/App/RecordingShortcut.swift \

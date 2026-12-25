@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import ColorSync
 import ScreenCaptureKit
 
 /// UI and lifecycle changes run on the main actor. System delegate callbacks
@@ -21,6 +22,11 @@ final class RecorderModel: NSObject, ObservableObject {
 
     @Published private(set) var filter: SCContentFilter?
     @Published private(set) var region: CGRect?
+    @Published private var rememberedRegions = RememberedRegions()
+    var rememberRegions: Bool {
+        get { rememberedRegions.enabled }
+        set { rememberedRegions.enabled = newValue }
+    }
     private let regionSelector = RegionSelectionController()
     private var stream: SCStream?
     private var output: SCRecordingOutput?
@@ -99,29 +105,28 @@ final class RecorderModel: NSObject, ObservableObject {
             RecorderWindowController.shared.show()
             return
         }
+        let displayKey = filter.includedDisplays.first.flatMap {
+            CGDisplayCreateUUIDFromDisplayID($0.displayID)?.takeRetainedValue()
+        }.map { CFUUIDCreateString(nil, $0) as String }
+        let proposed = initial ?? rememberedRegions.region(for: displayKey, in: screen.frame.size)
         RecorderWindowController.shared.hide()
-        regionSelector.present(on: screen, initial: initial) { [weak self] rect in
+        regionSelector.present(on: screen, initial: proposed) { [weak self] rect in
             guard let self else { return }
             self.filter = filter
             region = rect
+            rememberedRegions.save(rect, for: displayKey)
             phase = .idle
             RecorderWindowController.shared.show()
         } onCancel: { [weak self] in
-            if initial != nil {
-                self?.phase = .idle
-                RecorderWindowController.shared.show()
-            } else {
-                self?.cancelContentSelection()
-            }
+            self?.cancelContentSelection()
         }
     }
 
     func cancelContentSelection() {
         guard phase == .choosing || phase == .choosingRegion else { return }
         regionSelector.dismiss()
-        SCContentSharingPicker.shared.isActive = false
-        filter = nil
-        region = nil
+        // Until a replacement is confirmed, the existing selection is still the user's target.
+        if filter == nil { SCContentSharingPicker.shared.isActive = false }
         phase = .idle
         RecorderWindowController.shared.show()
     }
@@ -200,9 +205,6 @@ final class RecorderModel: NSObject, ObservableObject {
     func cancelPreparation() {
         if phase == .countdown {
             cancelCountdown()
-        } else if phase == .choosingRegion {
-            regionSelector.cancel()
-            cancelContentSelection()
         } else {
             cancelContentSelection()
         }
