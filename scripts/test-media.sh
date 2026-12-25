@@ -16,6 +16,8 @@ ffmpeg -v error -f lavfi -i color=c=blue:s=320x180:r=30:d=1 \
     -f lavfi -i sine=frequency=880:duration=1 -f lavfi -i sine=frequency=220:duration=1 \
     -map 0:v -map 1:a -map 2:a -c:v libx264 -pix_fmt yuv420p -c:a aac -t 1 "$easyrec_fixture_dir/second.mp4"
 ffmpeg -v error -i "$easyrec_fixture_dir/first.mp4" -map 0:v -map 0:a:0 -c copy "$easyrec_fixture_dir/system.mp4"
+ffmpeg -v error -i "$easyrec_fixture_dir/first.mp4" -map 0:v -map 0:a:0 -c:v copy -c:a aac -ar 48000 -ac 2 "$easyrec_fixture_dir/tone.mp4"
+ffmpeg -v error -i "$easyrec_fixture_dir/second.mp4" -map 0:v -map 0:a:0 -c:v copy -c:a aac -ar 48000 -ac 2 "$easyrec_fixture_dir/restored.mp4"
 swiftc -parse-as-library Sources/EasyRec/Capture/RecordingSegments.swift \
     Tests/SegmentChecks.swift -o build/segment-checks
 build/segment-checks "$easyrec_fixture_dir"
@@ -37,7 +39,7 @@ def peaks(name, index):
     ]))
     return [max(map(abs, samples[t:t + 4000])) for t in (2000, 10000, 18000)]
 
-for name, index in [("joined.mp4", 0), ("joined.mp4", 1), ("muted.mp4", 1)]:
+for name, index in [("joined.mp4", 0), ("joined.mp4", 1), ("muted.mp4", 1), ("mic-only.mp4", 0)]:
     before, during, after = peaks(name, index)
     assert before > 500 and during < 50 and after > 500, (name, index, before, during, after)
 assert min(peaks("muted.mp4", 0)) > 500

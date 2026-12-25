@@ -33,6 +33,8 @@ final class RecorderModel: NSObject, ObservableObject {
     private var segmentURL: URL?
     private var segments: RecordingSegments?
     @Published private(set) var recoveryDirectory: URL?
+    @Published private(set) var exportProgress: Double?
+    private var failedExport: RecordingSegments?
     private var progressTask: Task<Void, Never>?
     private var interruption: String?
     private var failedRecordingIssue: String?
@@ -55,6 +57,11 @@ final class RecorderModel: NSObject, ObservableObject {
     var canStart: Bool { phase == .idle && filter != nil }
     var canStop: Bool { phase == .recording || phase == .paused || phase == .stopFailed }
     var canPause: Bool { phase == .recording || phase == .paused }
+    var canRetryExport: Bool { phase == .idle && failedExport != nil }
+    var savingStatus: String {
+        guard let exportProgress else { return "正在保存…" }
+        return "正在合成 · \(Int(exportProgress * 100))%"
+    }
     var canToggleMicrophone: Bool { preferences.microphone && canPause }
     private var microphoneAvailable: Bool {
         MicrophoneMonitor.device(id: preferences.microphoneDeviceID) != nil
@@ -172,14 +179,8 @@ final class RecorderModel: NSObject, ObservableObject {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
         let name = "EasyRec-\(formatter.string(from: Date()))"
-        var candidate = outputDirectory.appendingPathComponent(name).appendingPathExtension("mp4")
-        var suffix = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            candidate = outputDirectory.appendingPathComponent("\(name)-\(suffix)")
-                .appendingPathExtension("mp4")
-            suffix += 1
-        }
-        return candidate
+        return RecordingSegments.availableDestination(
+            outputDirectory.appendingPathComponent("\(name).mp4"))
     }
 
     func toggleRecording() async {
@@ -245,6 +246,7 @@ final class RecorderModel: NSObject, ObservableObject {
             segments = try RecordingSegments(destination: nextRecordingURL())
             lastRecording = nil
             recoveryDirectory = nil
+            failedExport = nil
             interruption = nil
             duration = 0
             fileBytes = 0
@@ -346,18 +348,36 @@ final class RecorderModel: NSObject, ObservableObject {
 
     private func finishRecording() async {
         guard let segments else { return }
-        phase = .finishing
-        do {
-            lastRecording = try await segments.save()
-            issue = interruption.map { "录制已中断，已保存结束前的内容：\($0)" }
-        } catch {
-            recoveryDirectory = segments.directory
-            issue = "合成失败：\(error.localizedDescription)。录制片段保留在：\(segments.directory.path)"
-        }
+        await save(segments, to: segments.destination)
         clearSession()
         SCContentSharingPicker.shared.isActive = false
         filter = nil
         region = nil
+    }
+
+    func retryExport() async {
+        guard phase == .idle, let failedExport else { return }
+        let proposed = outputDirectory.appendingPathComponent(
+            failedExport.destination.lastPathComponent)
+        await save(failedExport, to: RecordingSegments.availableDestination(proposed))
+        phase = .idle
+    }
+
+    private func save(_ segments: RecordingSegments, to destination: URL) async {
+        phase = .finishing
+        issue = nil
+        do {
+            lastRecording = try await segments.save(to: destination) { self.exportProgress = $0 }
+            failedExport = nil
+            recoveryDirectory = nil
+            issue = interruption.map { "录制已中断，已保存结束前的内容：\($0)" }
+        } catch {
+            failedExport = segments
+            recoveryDirectory = segments.directory
+            issue =
+                "保存失败：\(error.localizedDescription)\n可在设置中更换保存位置后重试。\n片段保留在：\(segments.directory.path)"
+        }
+        exportProgress = nil
     }
 
     func revealRecovery() {

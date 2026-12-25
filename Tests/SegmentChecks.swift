@@ -25,6 +25,11 @@ struct SegmentChecks {
         try await RecordingSegments.concatenate(
             [first, systemOnly, second], to: root.appendingPathComponent("muted.mp4"))
 
+        let tone = root.appendingPathComponent("tone.mp4")
+        let restored = root.appendingPathComponent("restored.mp4")
+        try await RecordingSegments.concatenate(
+            [tone, silent, restored], to: root.appendingPathComponent("mic-only.mp4"))
+
         // Passthrough trimming can retain compressed GOP samples outside an edit.
         // Joining those edits must produce a clean timeline for other MP4 players.
         let trimmed = root.appendingPathComponent("trimmed.mp4")
@@ -70,6 +75,45 @@ struct SegmentChecks {
             let original = try String(contentsOf: collision.destination, encoding: .utf8)
             precondition(original == "existing recording")
         }
+        let alternate = root.appendingPathComponent("alternate", isDirectory: true)
+        try FileManager.default.createDirectory(at: alternate, withIntermediateDirectories: false)
+        let occupied = alternate.appendingPathComponent("existing.mp4")
+        try Data("other recording".utf8).write(to: occupied)
+        let retried = try await collision.save(to: RecordingSegments.availableDestination(occupied))
+        precondition(retried.lastPathComponent == "existing-2.mp4")
+        let other = try String(contentsOf: occupied, encoding: .utf8)
+        precondition(other == "other recording")
+        let recoveredDuration = try await AVURLAsset(url: retried).load(.duration).seconds
+        precondition(abs(recoveredDuration - 1) < 0.1, "Retry lost the original segment")
+
+        let multi = try RecordingSegments(destination: root.appendingPathComponent("multi.mp4"))
+        for source in [tone, silent, restored] {
+            let part = multi.nextURL
+            try FileManager.default.copyItem(at: source, to: part)
+            multi.append(part, duration: 1, bytes: 100)
+        }
+        try Data("occupied".utf8).write(to: multi.destination)
+        do {
+            _ = try await multi.save()
+            fatalError("Export replaced an existing MP4")
+        } catch {
+            let original = try String(contentsOf: multi.destination, encoding: .utf8)
+            precondition(original == "occupied")
+            precondition(multi.files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        }
+        var updates: [Double] = []
+        let recovered = try await multi.save(
+            to: multi.directory.appendingPathComponent("recovered.mp4")
+        ) {
+            updates.append($0)
+        }
+        precondition(
+            updates.first == 0 && updates.last == 1 && updates.allSatisfy { (0...1).contains($0) })
+        let joinedDuration = try await AVURLAsset(url: recovered).load(.duration).seconds
+        precondition(abs(joinedDuration - 3) < 0.1, "Retry lost one or more segments")
+        precondition(multi.files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+        print(
+            "PASS: Single and multi-segment retry, progress and occupied destination preservation")
         print(
             "PASS: Segment concatenation, two audio tracks, silent gap, single-file save and failure preservation"
         )
