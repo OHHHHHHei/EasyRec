@@ -30,6 +30,12 @@ struct ConfigurationChecks {
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
         var preferences = RecorderPreferences(defaults: store)
+        for fps in [30, 60] {
+            preferences.framesPerSecond = fps
+            let stream = preferences.recordingConfiguration(size: size, region: nil, muted: false)
+            precondition(stream.minimumFrameInterval == CMTime(value: 1, timescale: Int32(fps)))
+        }
+        print("PASS: The stream uses the selected 30 or 60 fps interval")
         let ordinary = preferences.recordingConfiguration(size: size, region: nil, muted: false)
         precondition(!ordinary.showMouseClicks && ordinary.showsCursor)
         preferences.showsCursor = false

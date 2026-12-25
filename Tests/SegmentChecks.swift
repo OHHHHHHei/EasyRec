@@ -5,6 +5,21 @@ struct SegmentChecks {
     @MainActor
     static func main() async throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        for (fps, count) in [(30, 1), (30, 2), (60, 2)] {
+            let held = root.appendingPathComponent("held-\(fps).mp4")
+            let name = "saved-\(fps)-\(count).mp4"
+            let session = try RecordingSegments(
+                destination: root.appendingPathComponent(name), framesPerSecond: fps)
+            for _ in 0..<count {
+                let file = session.nextURL
+                try FileManager.default.copyItem(at: held, to: file)
+                session.append(file, bytes: 100)
+            }
+            let output = try await session.save()
+            let seconds = try await AVURLAsset(url: output).load(.duration).seconds
+            precondition(abs(seconds - Double(count * 3)) < 0.05, "Static tail was lost")
+        }
+
         let first = root.appendingPathComponent("first.mp4")
         let silent = root.appendingPathComponent("silent.mp4")
         let second = root.appendingPathComponent("second.mp4")

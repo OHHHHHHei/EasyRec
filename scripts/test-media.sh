@@ -12,6 +12,26 @@ ffmpeg -v error -f lavfi -i color=c=red:s=320x180:r=30:d=1 \
     -map 0:v -map 1:a -map 2:a -c:v libx264 -pix_fmt yuv420p -c:a aac -t 1 "$easyrec_fixture_dir/first.mp4"
 ffmpeg -v error -f lavfi -i color=c=green:s=320x180:r=30:d=1 \
     -c:v libx264 -pix_fmt yuv420p "$easyrec_fixture_dir/silent.mp4"
+# Extend only the movie, track and edit durations in this one-second fixture.
+# ScreenCaptureKit can leave the media samples unchanged while a window stays still.
+for fps in 30 60; do
+    ffmpeg -v error -f lavfi -i "testsrc2=s=320x180:r=$fps:d=1" \
+        -c:v libx264 -movie_timescale 1000 -use_editlist 1 "$easyrec_fixture_dir/motion-$fps.mp4"
+done
+python3 - "$easyrec_fixture_dir" <<'PY'
+import pathlib
+import struct
+import sys
+
+root = pathlib.Path(sys.argv[1])
+for fps in (30, 60):
+    data = bytearray((root / f"motion-{fps}.mp4").read_bytes())
+    for box, offset in [(b"mvhd", 20), (b"tkhd", 24), (b"elst", 12)]:
+        position = data.index(box) + offset
+        assert struct.unpack_from(">I", data, position)[0] == 1000
+        struct.pack_into(">I", data, position, 3000)
+    (root / f"held-{fps}.mp4").write_bytes(data)
+PY
 ffmpeg -v error -f lavfi -i color=c=blue:s=320x180:r=30:d=1 \
     -f lavfi -i sine=frequency=880:duration=1 -f lavfi -i sine=frequency=220:duration=1 \
     -map 0:v -map 1:a -map 2:a -c:v libx264 -pix_fmt yuv420p -c:a aac -t 1 "$easyrec_fixture_dir/second.mp4"
@@ -45,7 +65,23 @@ for name, index in [("joined.mp4", 0), ("joined.mp4", 1), ("muted.mp4", 1), ("mi
 assert min(peaks("muted.mp4", 0)) > 500
 print("PASS: Muted tracks go silent and return while the other track stays audible")
 
-for name in ("joined.mp4", "trimmed-joined.mp4"):
+for name, expected in [("saved-30-1.mp4", 3), ("saved-30-2.mp4", 6), ("saved-60-2.mp4", 6)]:
+    path = pathlib.Path(sys.argv[1]) / name
+    duration = subprocess.check_output([
+        "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+        "stream=duration", "-of", "csv=p=0", str(path),
+    ])
+    assert abs(float(duration) - expected) < 0.05, (name, duration)
+    if expected == 6:
+        # A gap filled with black would have the correct duration but lose the picture.
+        pixels = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-i", str(path), "-ss", "5", "-frames:v", "1",
+            "-vf", "scale=32:18", "-pix_fmt", "gray", "-f", "rawvideo", "-",
+        ])
+        assert pixels and max(pixels) > 100, name
+print("PASS: Single and joined recordings preserve the static tail in other players")
+
+for name in ("joined.mp4", "trimmed-joined.mp4", "saved-30-2.mp4", "saved-60-2.mp4"):
     path = pathlib.Path(sys.argv[1]) / name
     result = subprocess.check_output([
         "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_packets",

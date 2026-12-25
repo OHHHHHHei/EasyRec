@@ -4,6 +4,7 @@
 
 ```sh
 zsh scripts/test.sh
+zsh scripts/test-media.sh  # requires ffmpeg and ffprobe
 zsh scripts/build-app.sh
 ```
 
@@ -23,6 +24,8 @@ For installer changes, run `zsh scripts/build-dmg.sh`, mount the resulting DMG, 
 
 Offline checks also exercise timer boundaries, language preferences, per-display crop memory, quality limits, native click configuration and real file renames in a temporary folder. The media runner tests export progress, retries into another folder and a 48 kHz stereo track with a silent middle segment.
 
+The media runner also extends a one-second video to three seconds using MP4 edit metadata. It checks single and joined output durations with AVFoundation and ffprobe and decodes the static tail of 30 and 60 fps joins to check for black frames.
+
 ## Interactive recording check
 
 Use a short recording with non-personal content. Confirm the selected source, start, stop, then play the resulting file.
@@ -32,7 +35,8 @@ Use a short recording with non-personal content. Confirm the selected source, st
 | Screen capture | The chosen screen is recorded and the toolbar returns after selection |
 | Window capture | The chosen window is recorded |
 | Audio combinations | No audio, system audio, microphone, and both inputs behave as selected |
-| 30 / 60 fps | The chosen setting is applied to the next recording |
+| 30 / 60 fps | Use continuous motion. Compare complete ScreenCaptureKit frames with encoded frames. Static content can yield a lower average frame rate. |
+| Static ending | Record two seconds of motion and five seconds of stillness. Pause, resume, and repeat. Check for roughly 14 seconds of video with the correct picture held through the end. Repeat with a completely still second segment. |
 | Cursor disabled | The pointer is omitted from the recording |
 | Custom save folder | The file appears in the chosen folder; the setting survives a restart |
 | Repeated recording | A second recording starts after the first file finishes saving |

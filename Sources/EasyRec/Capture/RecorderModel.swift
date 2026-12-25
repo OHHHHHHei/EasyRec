@@ -260,7 +260,8 @@ final class RecorderModel: NSObject, ObservableObject {
                 countdownTask = nil
                 phase = .starting
             }
-            segments = try RecordingSegments(destination: nextRecordingURL())
+            segments = try RecordingSegments(
+                destination: nextRecordingURL(), framesPerSecond: preferences.framesPerSecond)
             lastRecording = nil
             recoveryDirectory = nil
             failedExport = nil
