@@ -11,8 +11,9 @@ notarized by Apple. macOS may block the first launch. If you trust this release,
 follow Apple's instructions for opening an app from an unidentified developer:
 https://support.apple.com/102445
 
-The interface is in Simplified Chinese. Choose a screen or window, enable the
-audio inputs you need, then click the red Record button.
+Choose a screen or window, enable the audio inputs you need, then click Record.
+To switch between English and Simplified Chinese, open Settings → General → Language.
+Region recording requires macOS 15.2 or later.
 
 Project and source: https://github.com/OHHHHHHei/EasyRec
 License: MIT; see LICENSE.txt.
@@ -25,5 +26,6 @@ License: MIT; see LICENSE.txt.
 macOS 可能阻止启动。如果你信任此发布来源，可按照上述 Apple 官方说明，
 在「系统设置 → 隐私与安全性」中确认打开。
 
-支持 macOS 15 及以上的 Apple 芯片和 Intel Mac。
+支持 macOS 15 及以上的 Apple 芯片和 Intel Mac。区域录制需要 macOS 15.2 或更新版本。
+点击齿轮，在「通用 → 语言」中切换简体中文和英文。
 选择屏幕或窗口，按需打开系统音与麦克风，再点击红色「录制」。

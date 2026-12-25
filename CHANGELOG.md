@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-25
 
 - Switch between Simplified Chinese, English and the system language. Organize settings into Record, Mic and General.
 - Set a 1–1440 minute active recording limit, highlight clicks and choose a 3840, 1920 or 1280 pixel limit for the longer edge.
