@@ -23,11 +23,15 @@ EasyRec is a native macOS application built with SwiftUI, AppKit, and ScreenCapt
 3. Record creates an `SCStreamConfiguration`, an `SCRecordingOutput`, and an `SCStream`.
 4. `SCRecordingOutput` handles H.264 encoding and MP4 writing. Its start callback enables the recording state and progress updates.
 5. Pause stops the current stream and waits for the output to finish its segment. Resume starts another stream using the same selection. An active microphone change also closes the segment because updating the stream configuration ends its recording output. The finish callback starts the next segment with the new mute state. A toggle while paused only changes the next segment. Muting leaves system sound and saved preferences intact.
-6. Stop finishes the active segment, or saves directly from the paused state. `RecordingSegments` moves a single segment or concatenates several with AVMutableComposition/AVAssetExportSession export. Multi-segment exports re-encode to avoid compressed-sample overlap at edit boundaries. Source audio offsets are retained, and paused wall-clock time is excluded. Only a successful final save removes the segment directory.
+6. Stop finishes the active segment, or saves directly from the paused state. `RecordingSegments` moves a single segment or concatenates several with AVMutableComposition/AVAssetExportSession export. Multi-segment exports re-encode to avoid compressed-sample overlap at edit boundaries. Source audio offsets are retained, and paused wall-clock time is excluded. For a single audio track with gaps, a unity-gain mix renders silence so other decoders do not replay earlier samples. The export session provides progress. Failed exports retain completed segments for a retry in the current session. A successful save removes the source segments and the empty segment directory.
 
 `RecorderPreferences` stores user options in UserDefaults. `RecordingShortcuts` registers configurable Carbon hotkeys without an event monitor. It reuses registrations when swapping actions and saves changes after the new combinations register successfully. `RegionSelectionController` draws a crop overlay on the display authorized by the system picker; `CaptureRegion` supplies screen-local point coordinates. `MicrophoneMonitor` uses a short-lived AVCaptureSession only while the input test is explicitly enabled.
 
-`CaptureGeometry` converts the selected content's point dimensions and Retina scale to even pixel dimensions. It preserves the aspect ratio and caps the longest edge at 3840 pixels.
+`CaptureGeometry` converts the selected content's point dimensions and Retina scale to even pixel dimensions. The selected quality caps the longer edge at 3840, 1920 or 1280 pixels. Target summaries and stream configuration share those dimensions. ScreenCaptureKit draws click highlights on BGRA frames when enabled.
+
+`RecordingTimer` sums active capture intervals using system uptime. It excludes countdown and pause intervals, including when the source is static. The duration limit triggers the same stop path as a manual stop. Auto-hide only restores a toolbar that EasyRec hid automatically.
+
+`AppLanguage` selects the text shown in SwiftUI and AppKit. The app bundle contains English and Simplified Chinese microphone usage descriptions for macOS permission dialogs.
 
 ## State and callbacks
 

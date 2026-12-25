@@ -15,7 +15,12 @@ final class RecorderModel: NSObject, ObservableObject {
     @Published private(set) var lastRecording: URL?
     @Published private(set) var outputDirectory: URL
     @Published var issue: String?
-    @Published var preferences = RecorderPreferences() { didSet { preferences.save() } }
+    @Published var preferences = RecorderPreferences() {
+        didSet {
+            preferences.save()
+            AppLanguage.current = preferences.language
+        }
+    }
     @Published private(set) var countdownRemaining = 0
     @Published private(set) var isMicrophoneMuted = false
     private var countdownTask: Task<Void, Error>?
@@ -36,6 +41,7 @@ final class RecorderModel: NSObject, ObservableObject {
     @Published private(set) var exportProgress: Double?
     private var failedExport: RecordingSegments?
     private var progressTask: Task<Void, Never>?
+    private var activeTime = RecordingTimer()
     private var interruption: String?
     private var failedRecordingIssue: String?
     private static let outputDirectoryKey = "recordingOutputDirectory"
@@ -59,8 +65,9 @@ final class RecorderModel: NSObject, ObservableObject {
     var canPause: Bool { phase == .recording || phase == .paused }
     var canRetryExport: Bool { phase == .idle && failedExport != nil }
     var savingStatus: String {
-        guard let exportProgress else { return "正在保存…" }
-        return "正在合成 · \(Int(exportProgress * 100))%"
+        guard let exportProgress else { return localized("正在保存…", "Saving…") }
+        return localized(
+            "正在合成 · \(Int(exportProgress * 100))%", "Exporting · \(Int(exportProgress * 100))%")
     }
     var canToggleMicrophone: Bool { preferences.microphone && canPause }
     private var microphoneAvailable: Bool {
@@ -69,8 +76,14 @@ final class RecorderModel: NSObject, ObservableObject {
     var selectedTarget: CaptureTargetKind? {
         filter.map { region != nil ? .region : $0.style == .display ? .display : .window }
     }
-    var formattedDuration: String {
-        let seconds = Int(max(0, duration))
+    var durationSummary: String {
+        guard preferences.stopAfterMinutes > 0 else { return formattedDuration }
+        return formattedDuration + " / " + Self.timeString(preferences.stopAfterMinutes * 60)
+    }
+
+    var formattedDuration: String { Self.timeString(Int(max(0, duration))) }
+
+    private static func timeString(_ seconds: Int) -> String {
         return String(format: "%02d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60)
     }
 
@@ -79,7 +92,8 @@ final class RecorderModel: NSObject, ObservableObject {
         issue = nil
         if target == .region {
             guard #available(macOS 15.2, *) else {
-                issue = "区域录制需要 macOS 15.2 或更新版本。"
+                issue = localized(
+                    "区域录制需要 macOS 15.2 或更新版本。", "Region recording requires macOS 15.2 or later.")
                 return
             }
         }
@@ -108,7 +122,8 @@ final class RecorderModel: NSObject, ObservableObject {
     private func selectRegion(in filter: SCContentFilter, initial: CGRect? = nil) {
         guard #available(macOS 15.2, *), let screen = filter.selectedScreen else {
             phase = .idle
-            issue = "所选显示器已不可用，请重新选择。"
+            issue = localized(
+                "所选显示器已不可用，请重新选择。", "This display is no longer available. Choose another display.")
             RecorderWindowController.shared.show()
             return
         }
@@ -145,8 +160,8 @@ final class RecorderModel: NSObject, ObservableObject {
         defer { if phase == .choosingDestination { phase = .idle } }
 
         let panel = NSOpenPanel()
-        panel.title = "选择录制保存文件夹"
-        panel.prompt = "保存到这里"
+        panel.title = localized("选择录制保存文件夹", "Choose a recording folder")
+        panel.prompt = localized("保存到这里", "Save Here")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
@@ -171,7 +186,9 @@ final class RecorderModel: NSObject, ObservableObject {
                 at: outputDirectory, withIntermediateDirectories: true)
             NSWorkspace.shared.open(outputDirectory)
         } catch {
-            issue = "无法打开保存文件夹：\(error.localizedDescription)"
+            issue = localized(
+                "无法打开保存文件夹：\(error.localizedDescription)",
+                "Could not open the folder. \(error.localizedDescription)")
         }
     }
 
@@ -248,6 +265,7 @@ final class RecorderModel: NSObject, ObservableObject {
             recoveryDirectory = nil
             failedExport = nil
             interruption = nil
+            activeTime = RecordingTimer()
             duration = 0
             fileBytes = 0
             if preferences.autoHideToolbar {
@@ -255,7 +273,9 @@ final class RecorderModel: NSObject, ObservableObject {
             }
             await startSegment()
         } catch {
-            issue = "启动失败：\(error.localizedDescription)"
+            issue = localized(
+                "启动失败：\(error.localizedDescription)",
+                "Could not start recording. \(error.localizedDescription)")
             phase = .idle
         }
     }
@@ -269,7 +289,10 @@ final class RecorderModel: NSObject, ObservableObject {
             if preferences.microphone && !isMicrophoneMuted && !microphoneAvailable {
                 guard !segments.files.isEmpty else { throw CaptureError.microphoneUnavailable }
                 isMicrophoneMuted = true
-                issue = "所选麦克风不可用，已保持静音。请重新连接后再打开麦克风。"
+                issue = localized(
+                    "所选麦克风不可用，已保持静音。请重新连接后再打开麦克风。",
+                    "Microphone unavailable. Recording stays muted until you reconnect and unmute it."
+                )
             }
             guard let size = targetPixelSize else { throw CaptureError.invalidSize }
             let configuration = preferences.recordingConfiguration(
@@ -292,15 +315,20 @@ final class RecorderModel: NSObject, ObservableObject {
             try await captureStream.startCapture()
         } catch {
             if let startingStream, stream !== startingStream { return }
-            let action = switchingMicrophone ? "切换麦克风后无法继续录制" : "启动失败"
-            await finishFailedCapture(message: "\(action)：\(error.localizedDescription)")
+            let action =
+                switchingMicrophone
+                ? localized("切换麦克风后无法继续录制", "Could not resume after switching the microphone")
+                : localized("启动失败", "Could not start recording")
+            await finishFailedCapture(message: "\(action) · \(error.localizedDescription)")
         }
     }
 
     func toggleMicrophoneMute() async {
         guard canToggleMicrophone else { return }
         if isMicrophoneMuted && !microphoneAvailable {
-            issue = "所选麦克风不可用，已保持静音。请重新连接后再打开麦克风。"
+            issue = localized(
+                "所选麦克风不可用，已保持静音。请重新连接后再打开麦克风。",
+                "Microphone unavailable. Recording stays muted until you reconnect and unmute it.")
             return
         }
         issue = nil
@@ -344,8 +372,11 @@ final class RecorderModel: NSObject, ObservableObject {
         } catch {
             guard self.stream === stream else { return }
             phase = .stopFailed
-            let action = transition == .switchingMicrophone ? "麦克风未切换，请重试停止" : "停止请求失败，请重试"
-            issue = "\(action)：\(error.localizedDescription)"
+            let action =
+                transition == .switchingMicrophone
+                ? localized("麦克风未切换，请重试停止", "Microphone unchanged. Try stopping again")
+                : localized("停止请求失败，请重试", "Could not stop. Try again")
+            issue = "\(action) · \(error.localizedDescription)"
         }
     }
 
@@ -373,12 +404,19 @@ final class RecorderModel: NSObject, ObservableObject {
             lastRecording = try await segments.save(to: destination) { self.exportProgress = $0 }
             failedExport = nil
             recoveryDirectory = nil
-            issue = interruption.map { "录制已中断，已保存结束前的内容：\($0)" }
+            issue = interruption.map {
+                localized(
+                    "录制已中断，已保存结束前的内容：\($0)",
+                    "Recording interrupted. Saved the available footage. \($0)")
+            }
         } catch {
             failedExport = segments
             recoveryDirectory = segments.directory
             issue =
-                "保存失败：\(error.localizedDescription)\n可在设置中更换保存位置后重试。\n片段保留在：\(segments.directory.path)"
+                localized(
+                    "保存失败：\(error.localizedDescription)\n可在设置中更换保存位置后重试。\n片段保留在：\(segments.directory.path)",
+                    "Save failed. \(error.localizedDescription)\nChoose another folder in Settings and retry.\nSegments saved in \(segments.directory.path)"
+                )
         }
         exportProgress = nil
     }
@@ -395,7 +433,7 @@ final class RecorderModel: NSObject, ObservableObject {
     @discardableResult
     func copyRecording() -> Bool {
         guard let lastRecording, FileManager.default.fileExists(atPath: lastRecording.path) else {
-            issue = "找不到录制文件。"
+            issue = localized("找不到录制文件。", "Recording file not found.")
             return false
         }
         let pasteboard = NSPasteboard.general
@@ -431,7 +469,11 @@ final class RecorderModel: NSObject, ObservableObject {
     private func preserveFailedSession() {
         if let segments {
             recoveryDirectory = segments.directory
-            issue = (issue ?? "录制失败") + "\n片段保留在：\(segments.directory.path)"
+            issue =
+                (issue ?? localized("录制失败", "Recording failed"))
+                + localized(
+                    "\n片段保留在：\(segments.directory.path)",
+                    "\nSegments saved in \(segments.directory.path)")
         }
         clearSession()
     }
@@ -455,7 +497,10 @@ final class RecorderModel: NSObject, ObservableObject {
         } catch {
             guard stream === failedStream else { return }
             phase = .stopFailed
-            issue = "\(message)\n停止采集失败，请点击重试停止：\(error.localizedDescription)"
+            issue = localized(
+                "\(message)\n停止采集失败，请点击重试停止：\(error.localizedDescription)",
+                "\(message)\nCould not stop capture. Try stopping again. \(error.localizedDescription)"
+            )
             return
         }
         guard stream === failedStream else { return }
@@ -494,7 +539,9 @@ extension RecorderModel: SCContentSharingPickerObserver {
         Task { @MainActor [weak self] in
             guard let self, phase == .choosing || phase == .choosingRegion else { return }
             phase = .idle
-            issue = "无法选择录制内容：\(error.localizedDescription)"
+            issue = localized(
+                "无法选择录制内容：\(error.localizedDescription)",
+                "Could not select a source. \(error.localizedDescription)")
             RecorderWindowController.shared.show()
         }
     }
@@ -507,13 +554,22 @@ extension RecorderModel: SCRecordingOutputDelegate {
                 phase == .starting || phase == .switchingMicrophone
             else { return }
             phase = .recording
+            activeTime.resume(at: ProcessInfo.processInfo.systemUptime)
             progressTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
                     guard let self, let output else { return }
-                    let seconds = output.recordedDuration.seconds
-                    if seconds.isFinite { duration = (segments?.duration ?? 0) + seconds }
                     fileBytes = (segments?.bytes ?? 0) + output.recordedFileSize
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    // A static screen may deliver no new frames. Time the active session
+                    // independently of the timestamp of the last encoded sample.
+                    let elapsed = activeTime.elapsed(at: ProcessInfo.processInfo.systemUptime)
+                    duration = elapsed
+                    let remaining = preferences.remainingTime(after: elapsed)
+                    if remaining == 0 && phase == .recording {
+                        await stop()
+                        return
+                    }
+                    let delay = min(1, max(0.1, remaining ?? 1))
+                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
                 }
             }
         }
@@ -523,12 +579,15 @@ extension RecorderModel: SCRecordingOutputDelegate {
         Task { @MainActor [weak self] in
             guard let self, output === recordingOutput, failedRecordingIssue == nil else { return }
             guard let segmentURL, let segments else { return }
-            segments.append(
-                segmentURL, duration: recordingOutput.recordedDuration.seconds,
-                bytes: recordingOutput.recordedFileSize)
-            duration = segments.duration
+            segments.append(segmentURL, bytes: recordingOutput.recordedFileSize)
+            activeTime.pause(at: ProcessInfo.processInfo.systemUptime)
+            duration = activeTime.elapsed(at: ProcessInfo.processInfo.systemUptime)
             fileBytes = segments.bytes
             clearCapture()
+            if preferences.remainingTime(after: duration) == 0 {
+                await finishRecording()
+                return
+            }
             switch phase {
             case .pausing:
                 phase = .paused
@@ -547,7 +606,10 @@ extension RecorderModel: SCRecordingOutputDelegate {
         Task { @MainActor [weak self] in
             guard let self, output === recordingOutput else { return }
             await finishFailedCapture(
-                message: "保存失败：\(error.localizedDescription)。本次文件可能不完整，请重新录制。")
+                message: localized(
+                    "保存失败：\(error.localizedDescription)。本次文件可能不完整，请重新录制。",
+                    "Save failed. \(error.localizedDescription) The file may be incomplete. Try recording again."
+                ))
         }
     }
 }

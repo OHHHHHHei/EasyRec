@@ -7,9 +7,9 @@ struct RecordingShortcut: Identifiable, Equatable {
 
         var title: String {
             switch self {
-            case .record: return "开始／停止"
-            case .toolbar: return "显示／隐藏"
-            case .pause: return "暂停／继续"
+            case .record: return localized("开始／停止", "Start / Stop")
+            case .toolbar: return localized("显示／隐藏", "Show / Hide")
+            case .pause: return localized("暂停／继续", "Pause / Resume")
             }
         }
     }

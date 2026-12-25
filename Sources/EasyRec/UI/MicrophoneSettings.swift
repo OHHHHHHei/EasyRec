@@ -8,8 +8,10 @@ struct MicrophoneSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("麦克风", selection: $recorder.preferences.microphoneDeviceID) {
-                Text("系统默认").tag("")
+            Picker(
+                localized("麦克风", "Microphone"), selection: $recorder.preferences.microphoneDeviceID
+            ) {
+                Text(localized("系统默认", "System Default")).tag("")
                 ForEach(monitor.devices, id: \.uniqueID) { device in
                     Text(device.localizedName).tag(device.uniqueID)
                 }
@@ -18,19 +20,25 @@ struct MicrophoneSettings: View {
                         $0.uniqueID == recorder.preferences.microphoneDeviceID
                     })
                 {
-                    Text("已选设备未连接").tag(recorder.preferences.microphoneDeviceID)
+                    Text(localized("已选设备未连接", "Selected device disconnected")).tag(
+                        recorder.preferences.microphoneDeviceID)
                 }
             }
             HStack {
-                Button(testing ? "停止测试" : "测试麦克风") { testing.toggle() }
+                Button(testing ? localized("停止测试", "Stop Test") : localized("测试麦克风", "Test Mic")) {
+                    testing.toggle()
+                }
                 ProgressView(value: monitor.level).tint(.green)
-                    .accessibilityLabel("麦克风输入音量")
+                    .accessibilityLabel(localized("麦克风输入音量", "Microphone input level"))
             }
             if let message = monitor.message {
                 Text(message).font(.caption).foregroundStyle(.orange)
             }
-            Text("测试仅显示输入音量，不保存声音。")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(
+                localized(
+                    "测试仅显示输入音量，不保存声音。", "The test displays input levels without saving audio.")
+            )
+            .font(.caption).foregroundStyle(.secondary)
         }
         .task { monitor.refreshDevices() }
         .task(id: testing) {

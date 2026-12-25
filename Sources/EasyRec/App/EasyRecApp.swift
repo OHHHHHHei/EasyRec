@@ -10,20 +10,31 @@ struct EasyRecApp: App {
         MenuBarExtra {
             Text(recorder.phase == .finishing ? recorder.savingStatus : recorder.phase.title)
             if recorder.phase == .countdown {
-                Button("取消倒计时") { recorder.cancelCountdown() }
+                Button(localized("取消倒计时", "Cancel Countdown")) { recorder.cancelCountdown() }
             }
             if recorder.canStop {
-                Text(recorder.formattedDuration)
-                Button(recorder.phase == .stopFailed ? "重试停止" : "停止并保存") {
+                Text(recorder.durationSummary)
+                Button(
+                    recorder.phase == .stopFailed
+                        ? localized("重试停止", "Retry Stop") : localized("停止并保存", "Stop and Save")
+                ) {
                     Task { await recorder.stop() }
                 }
             }
             if recorder.canPause {
-                Button(recorder.phase == .paused ? "继续录制" : "暂停录制") {
+                Button(
+                    recorder.phase == .paused
+                        ? localized("继续录制", "Resume Recording")
+                        : localized("暂停录制", "Pause Recording")
+                ) {
                     Task { await recorder.togglePause() }
                 }
                 if recorder.preferences.microphone {
-                    Button(recorder.isMicrophoneMuted ? "恢复麦克风" : "静音麦克风") {
+                    Button(
+                        recorder.isMicrophoneMuted
+                            ? localized("恢复麦克风", "Unmute Microphone")
+                            : localized("静音麦克风", "Mute Microphone")
+                    ) {
                         Task { await recorder.toggleMicrophoneMute() }
                     }
                     .disabled(!recorder.canToggleMicrophone)
@@ -31,19 +42,23 @@ struct EasyRecApp: App {
             }
             Divider()
             if recorder.canRetryExport {
-                Button("重试保存") { Task { await recorder.retryExport() } }
+                Button(localized("重试保存", "Retry Save")) { Task { await recorder.retryExport() } }
             }
             if recorder.recoveryDirectory != nil {
-                Button("打开保留的录制片段") { recorder.revealRecovery() }
+                Button(localized("打开保留的录制片段", "Open Saved Segments")) { recorder.revealRecovery() }
             }
-            Button("显示 EasyRec") { RecorderWindowController.shared.show() }
+            Button(localized("显示 EasyRec", "Show EasyRec")) {
+                RecorderWindowController.shared.show()
+            }
             if recorder.lastRecording != nil {
-                Button("复制视频文件") { recorder.copyRecording() }
-                Button("播放上次录制") { recorder.playRecording() }
-                Button("在 Finder 中显示上次录制") { recorder.revealRecording() }
+                Button(localized("复制视频文件", "Copy Video File")) { recorder.copyRecording() }
+                Button(localized("播放上次录制", "Play Last Recording")) { recorder.playRecording() }
+                Button(localized("在 Finder 中显示上次录制", "Show Last Recording in Finder")) {
+                    recorder.revealRecording()
+                }
             }
             Divider()
-            Button("退出") { NSApp.terminate(nil) }
+            Button(localized("退出", "Quit")) { NSApp.terminate(nil) }
         } label: {
             switch recorder.phase {
             case .recording, .paused, .switchingMicrophone:
@@ -52,9 +67,13 @@ struct EasyRecApp: App {
                 let symbol = recorder.phase == .paused ? "⏸︎" : "●"
                 Text(verbatim: "\(symbol) \(time)")
                     .monospacedDigit()
-                    .accessibilityLabel("EasyRec，\(recorder.phase.title)，\(duration)")
+                    .accessibilityLabel("EasyRec · \(recorder.phase.title) · \(duration)")
             case .countdown:
-                Text("\(recorder.countdownRemaining) 秒后录制").monospacedDigit()
+                Text(
+                    localized(
+                        "\(recorder.countdownRemaining) 秒后录制",
+                        "Recording in \(recorder.countdownRemaining)s")
+                ).monospacedDigit()
             case .requestingMicrophone, .starting, .pausing, .finishing, .stopFailed:
                 Text(recorder.phase == .finishing ? recorder.savingStatus : recorder.phase.title)
             case .idle, .choosing, .choosingDestination, .choosingRegion:

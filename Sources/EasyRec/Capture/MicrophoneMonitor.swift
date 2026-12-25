@@ -24,12 +24,12 @@ final class MicrophoneMonitor: ObservableObject {
     func run(deviceID: String) async {
         message = nil
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
-            message = "请在系统设置中允许麦克风访问。"
+            message = localized("请在系统设置中允许麦克风访问。", "Allow microphone access in System Settings.")
             return
         }
         guard !Task.isCancelled else { return }
         guard let device = Self.device(id: deviceID) else {
-            message = "麦克风已断开，请重新选择。"
+            message = localized("麦克风已断开，请重新选择。", "Microphone disconnected. Choose another input.")
             return
         }
         let session = AVCaptureSession()
@@ -37,7 +37,7 @@ final class MicrophoneMonitor: ObservableObject {
             let input = try AVCaptureDeviceInput(device: device)
             let output = AVCaptureAudioDataOutput()
             guard session.canAddInput(input), session.canAddOutput(output) else {
-                message = "无法打开该麦克风。"
+                message = localized("无法打开该麦克风。", "Could not open this microphone.")
                 return
             }
             session.addInput(input)
@@ -54,7 +54,8 @@ final class MicrophoneMonitor: ObservableObject {
             }
             while !Task.isCancelled {
                 guard device.isConnected, session.isRunning else {
-                    message = "麦克风已断开或不可用。"
+                    message = localized(
+                        "麦克风已断开或不可用。", "The microphone is disconnected or unavailable.")
                     return
                 }
                 let decibels =
