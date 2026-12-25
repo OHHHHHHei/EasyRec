@@ -76,7 +76,15 @@ struct LiveCaptureChecks {
             guard abs(restored.seconds - original.seconds) < 0.1, original.seconds > 0.5 else {
                 throw Failure("Recovery lost recorded time")
             }
-            print("PASS: Recovered a completed MP4 after process exit")
+            let history = recorder.recentRecordings
+            guard history.entries.count == 3, history.entries.first?.url == file else {
+                throw Failure("Missing saved or recovered files in history after restart")
+            }
+            history.clear()
+            guard FileManager.default.fileExists(atPath: file.path) else {
+                throw Failure("Clearing history removed the recording")
+            }
+            print("PASS: Recovered a completed MP4 after process exit and cleared history")
             return
         }
 
@@ -149,6 +157,23 @@ struct LiveCaptureChecks {
         guard recorder.recoveries.isEmpty else { throw Failure("Saved session still pending") }
         try await checkMovie(size: size, seconds: recorder.duration)
         print("PASS: Cropped live capture, pause, resume and static ending")
+        try recorder.renameRecording(to: "First take")
+        guard let first = recorder.lastRecording, recorder.canRecordAgain,
+            recorder.recentRecordings.entries.first?.url == first
+        else { throw Failure("Missing first take or repeat target") }
+        await recorder.recordAgain()
+        try await wait(for: .recording)
+        guard recorder.systemMeter == nil, recorder.micMeter == nil else {
+            throw Failure("Meters attached to disabled audio sources")
+        }
+        try await pattern.animate()
+        await recorder.stop()
+        try await wait(for: .idle)
+        try await checkMovie(size: size, seconds: recorder.duration)
+        guard recorder.lastRecording != first, FileManager.default.fileExists(atPath: first.path),
+            recorder.recentRecordings.entries.count == 2
+        else { throw Failure("Repeat did not preserve both takes") }
+        print("PASS: Same crop, two files, rename and recent recordings")
     }
 
     static func checkMovie(size: CaptureGeometry, seconds: Double) async throws {
