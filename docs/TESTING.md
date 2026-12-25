@@ -34,6 +34,14 @@ Run `zsh scripts/test-capture.sh` in an interactive macOS session. This opt-in c
 
 The runner checks the cropped MP4, paused time, a static ending, available space, repeat recording, a 16:9 crop, a custom name, a trimmed copy and history across renames and relaunches. It then exits while paused and recovers the finished segment in a new process. Each run uses its own preferences and prints its output folder under `build/`. The script requires WindowServer and runs separately from the offline CI checks.
 
+### Interface references
+
+These views were rendered offscreen using sample data in Simplified Chinese. Check that the recovery notice fits the 440-point toolbar and that all four shortcuts and the filename preview fit their 304-point panels.
+
+<img src="images/unfinished-recording.png" width="440" alt="Recovery notice on the toolbar">
+
+<img src="images/global-shortcuts.png" width="304" alt="Four global shortcuts"> <img src="images/file-naming.png" width="304" alt="File naming with a sample prefix">
+
 ## Interactive recording check
 
 Set a custom prefix and disable the date. Record twice without renaming the first take and check that the second name ends in `-2.mp4`. In the region overlay, switch between each ratio, resize with a corner and Option-arrow keys, and return to Free. After recording, choose Preview → Trim, drag both handles, fine-tune with the steppers and play the selection. Cancel once, then export a copy and confirm both videos are in Recent Recordings.
