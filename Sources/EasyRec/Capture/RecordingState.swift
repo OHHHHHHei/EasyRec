@@ -5,12 +5,16 @@ enum CaptureTargetKind {
 }
 
 enum RecordingPhase {
-    case idle, choosing, choosingDestination, choosingRegion, countdown, starting, recording,
-        pausing, paused, finishing, stopFailed
+    case idle, choosing, choosingDestination, choosingRegion, requestingMicrophone, countdown,
+        starting, recording, switchingMicrophone, pausing, paused, finishing, stopFailed
 
     var isBusy: Bool {
-        self == .countdown || self == .starting || self == .recording || self == .pausing
-            || self == .paused || self == .finishing || self == .stopFailed
+        switch self {
+        case .idle, .choosing, .choosingDestination, .choosingRegion: return false
+        case .requestingMicrophone, .countdown, .starting, .recording, .switchingMicrophone,
+            .pausing, .paused, .finishing, .stopFailed:
+            return true
+        }
     }
     var title: String {
         switch self {
@@ -18,9 +22,11 @@ enum RecordingPhase {
         case .choosing: return "选择录制内容"
         case .choosingDestination: return "选择保存位置"
         case .choosingRegion: return "框选录制区域"
+        case .requestingMicrophone: return "等待麦克风授权"
         case .countdown: return "即将开始录制"
         case .starting: return "正在启动"
         case .recording: return "正在录制"
+        case .switchingMicrophone: return "正在切换麦克风"
         case .pausing: return "正在暂停"
         case .paused: return "已暂停"
         case .finishing: return "正在保存"

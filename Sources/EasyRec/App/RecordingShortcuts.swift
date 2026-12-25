@@ -5,9 +5,14 @@ import Carbon
 @MainActor
 final class RecordingShortcuts: ObservableObject {
     static let shared = RecordingShortcuts()
+    @Published private(set) var bindings = RecordingShortcut.load(from: .standard)
     @Published private(set) var unavailable: [String] = []
-    private var registrations: [EventHotKeyRef] = []
+    private var registrations: [UInt32: EventHotKeyRef] = [:]
     private var handler: EventHandlerRef?
+
+    func label(for action: RecordingShortcut.Action) -> String {
+        bindings.first { $0.id == action }?.label ?? ""
+    }
 
     func register() {
         guard handler == nil else { return }
@@ -22,36 +27,65 @@ final class RecordingShortcuts: ObservableObject {
                     EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil,
                     &key)
                 guard status == noErr else { return status }
+                guard key.signature == 0x4552_4331 else { return OSStatus(eventNotHandledErr) }
                 let id = key.id
                 Task { @MainActor in
-                    switch id {
-                    case 1: await RecorderModel.shared.toggleRecording()
-                    case 3: await RecorderModel.shared.togglePause()
-                    case 2: RecorderWindowController.shared.toggle()
-                    default: break
+                    switch RecordingShortcuts.shared.bindings.first(where: { $0.hotKeyID == id })?
+                        .id
+                    {
+                    case .record: await RecorderModel.shared.toggleRecording()
+                    case .pause: await RecorderModel.shared.togglePause()
+                    case .toolbar: RecorderWindowController.shared.toggle()
+                    case nil: break
                     }
                 }
                 return noErr
             }, 1, &event, nil, &handler)
         guard handlerStatus == noErr else {
-            unavailable = ["⌘⇧R", "⌘⇧E", "⌘⇧P"]
+            unavailable = bindings.map(\.label)
             return
         }
-        for (id, code, label) in [
-            (UInt32(1), kVK_ANSI_R, "⌘⇧R"), (UInt32(2), kVK_ANSI_E, "⌘⇧E"),
-            (UInt32(3), kVK_ANSI_P, "⌘⇧P"),
-        ] {
-            var reference: EventHotKeyRef?
-            let status = RegisterEventHotKey(
-                UInt32(code), UInt32(cmdKey | shiftKey),
-                EventHotKeyID(signature: 0x4552_4331, id: id), GetApplicationEventTarget(),
-                OptionBits(kEventHotKeyExclusive),
-                &reference)
-            if status == noErr, let reference {
-                registrations.append(reference)
+        for binding in bindings {
+            if let reference = register(binding) {
+                registrations[binding.hotKeyID] = reference
             } else {
-                unavailable.append(label)
+                unavailable.append(binding.label)
             }
         }
+    }
+
+    func apply(_ proposed: [RecordingShortcut]) -> String? {
+        guard handler != nil else { return "快捷键服务不可用，请重新打开 EasyRec。" }
+        let ids = Set(proposed.map(\.hotKeyID))
+        guard ids.count == proposed.count else { return "不同操作不能使用相同的快捷键。" }
+
+        // Keep the old bindings live until every new combination is available.
+        var added: [UInt32: EventHotKeyRef] = [:]
+        for binding in proposed where registrations[binding.hotKeyID] == nil {
+            guard let reference = register(binding) else {
+                for ref in added.values { UnregisterEventHotKey(ref) }
+                return "\(binding.label) 不可用，请选择其他组合。"
+            }
+            added[binding.hotKeyID] = reference
+        }
+        for (id, reference) in registrations where !ids.contains(id) {
+            UnregisterEventHotKey(reference)
+            registrations[id] = nil
+        }
+        registrations.merge(added) { _, new in new }
+        bindings = proposed
+        unavailable = []
+        RecordingShortcut.save(bindings, to: .standard)
+        return nil
+    }
+
+    private func register(_ binding: RecordingShortcut) -> EventHotKeyRef? {
+        var reference: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            binding.keyCode, binding.modifiers.mask,
+            EventHotKeyID(signature: 0x4552_4331, id: binding.hotKeyID),
+            GetApplicationEventTarget(),
+            OptionBits(kEventHotKeyExclusive), &reference)
+        return status == noErr ? reference : nil
     }
 }

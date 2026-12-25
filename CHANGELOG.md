@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Choose a display or region from the toolbar menu. Move and resize a crop before recording, then reopen it without another picker round trip.
+- Show the selected target, output pixels and an on-demand still preview.
+- Show countdown, elapsed time and pause state in the menu bar.
+- Mute and restore an enabled microphone without changing future recordings. Switching during capture starts a new segment and may cause a brief gap.
+- Customize the three global shortcuts and keep previous bindings when new ones conflict.
+- Distinguish a pending microphone prompt from capture startup and clear stale playback actions when a new session begins.
+
 ## 0.2.1 — 2026-10-23
 
 - Keep region selection visible and accept the first drag after the system screen picker, without requiring a Dock click.

@@ -16,10 +16,11 @@ final class RecorderModel: NSObject, ObservableObject {
     @Published var issue: String?
     @Published var preferences = RecorderPreferences() { didSet { preferences.save() } }
     @Published private(set) var countdownRemaining = 0
+    @Published private(set) var isMicrophoneMuted = false
     private var countdownTask: Task<Void, Error>?
 
-    @Published private var filter: SCContentFilter?
-    @Published private var region: CGRect?
+    @Published private(set) var filter: SCContentFilter?
+    @Published private(set) var region: CGRect?
     private let regionSelector = RegionSelectionController()
     private var stream: SCStream?
     private var output: SCRecordingOutput?
@@ -48,6 +49,10 @@ final class RecorderModel: NSObject, ObservableObject {
     var canStart: Bool { phase == .idle && filter != nil }
     var canStop: Bool { phase == .recording || phase == .paused || phase == .stopFailed }
     var canPause: Bool { phase == .recording || phase == .paused }
+    var canToggleMicrophone: Bool { preferences.microphone && canPause }
+    private var microphoneAvailable: Bool {
+        MicrophoneMonitor.device(id: preferences.microphoneDeviceID) != nil
+    }
     var selectedTarget: CaptureTargetKind? {
         filter.map { region != nil ? .region : $0.style == .display ? .display : .window }
     }
@@ -80,27 +85,34 @@ final class RecorderModel: NSObject, ObservableObject {
         picker.present()
     }
 
-    private func selectRegion(in filter: SCContentFilter) {
-        guard #available(macOS 15.2, *), let display = filter.includedDisplays.first,
-            let screen = NSScreen.screens.first(where: {
-                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?
-                    .uint32Value == display.displayID
-            })
-        else {
+    func editRegion() {
+        guard canStart, let filter, let region else { return }
+        issue = nil
+        phase = .choosingRegion
+        selectRegion(in: filter, initial: region)
+    }
+
+    private func selectRegion(in filter: SCContentFilter, initial: CGRect? = nil) {
+        guard #available(macOS 15.2, *), let screen = filter.selectedScreen else {
             phase = .idle
             issue = "所选显示器已不可用，请重新选择。"
             RecorderWindowController.shared.show()
             return
         }
         RecorderWindowController.shared.hide()
-        regionSelector.present(on: screen) { [weak self] rect in
+        regionSelector.present(on: screen, initial: initial) { [weak self] rect in
             guard let self else { return }
             self.filter = filter
             region = rect
             phase = .idle
             RecorderWindowController.shared.show()
         } onCancel: { [weak self] in
-            self?.cancelContentSelection()
+            if initial != nil {
+                self?.phase = .idle
+                RecorderWindowController.shared.show()
+            } else {
+                self?.cancelContentSelection()
+            }
         }
     }
 
@@ -205,11 +217,13 @@ final class RecorderModel: NSObject, ObservableObject {
                 at: outputDirectory, withIntermediateDirectories: true)
 
             if preferences.microphone {
-                let allowed = await AVCaptureDevice.requestAccess(for: .audio)
-                guard allowed else { throw CaptureError.microphoneDenied }
-                guard MicrophoneMonitor.device(id: preferences.microphoneDeviceID) != nil else {
-                    throw CaptureError.microphoneUnavailable
+                if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+                    phase = .requestingMicrophone
                 }
+                let allowed = await AVCaptureDevice.requestAccess(for: .audio)
+                phase = .starting
+                guard allowed else { throw CaptureError.microphoneDenied }
+                guard microphoneAvailable else { throw CaptureError.microphoneUnavailable }
             }
             if preferences.countdownSeconds > 0 {
                 phase = .countdown
@@ -227,6 +241,7 @@ final class RecorderModel: NSObject, ObservableObject {
                 phase = .starting
             }
             segments = try RecordingSegments(destination: nextRecordingURL())
+            lastRecording = nil
             recoveryDirectory = nil
             interruption = nil
             duration = 0
@@ -240,33 +255,18 @@ final class RecorderModel: NSObject, ObservableObject {
 
     private func startSegment() async {
         guard let filter, let segments else { return }
-        phase = .starting
+        let switchingMicrophone = phase == .switchingMicrophone
+        if !switchingMicrophone { phase = .starting }
         var startingStream: SCStream?
         do {
-            if preferences.microphone
-                && MicrophoneMonitor.device(id: preferences.microphoneDeviceID) == nil
-            {
-                throw CaptureError.microphoneUnavailable
+            if preferences.microphone && !isMicrophoneMuted && !microphoneAvailable {
+                guard !segments.files.isEmpty else { throw CaptureError.microphoneUnavailable }
+                isMicrophoneMuted = true
+                issue = "所选麦克风不可用，已保持静音。请重新连接后再打开麦克风。"
             }
-            let size = try CaptureGeometry.fit(
-                width: (region ?? filter.contentRect).width,
-                height: (region ?? filter.contentRect).height,
-                scale: Double(filter.pointPixelScale))
-            let configuration = SCStreamConfiguration()
-            if let region { configuration.sourceRect = region }
-            configuration.width = size.width
-            configuration.height = size.height
-            configuration.minimumFrameInterval = CMTime(
-                value: 1, timescale: Int32(preferences.framesPerSecond))
-            configuration.queueDepth = 5
-            configuration.showsCursor = preferences.showsCursor
-            configuration.capturesAudio = preferences.systemAudio
-            configuration.captureMicrophone = preferences.microphone
-            configuration.microphoneCaptureDeviceID =
-                preferences.microphoneDeviceID.isEmpty ? nil : preferences.microphoneDeviceID
-            configuration.excludesCurrentProcessAudio = true
-            configuration.sampleRate = 48_000
-            configuration.channelCount = 2
+            guard let size = targetPixelSize else { throw CaptureError.invalidSize }
+            let configuration = preferences.recordingConfiguration(
+                size: size, region: region, muted: isMicrophoneMuted)
 
             let recordingConfiguration = SCRecordingOutputConfiguration()
             recordingConfiguration.outputURL = segments.nextURL
@@ -285,7 +285,24 @@ final class RecorderModel: NSObject, ObservableObject {
             try await captureStream.startCapture()
         } catch {
             if let startingStream, stream !== startingStream { return }
-            await finishFailedCapture(message: "启动失败：\(error.localizedDescription)")
+            let action = switchingMicrophone ? "切换麦克风后无法继续录制" : "启动失败"
+            await finishFailedCapture(message: "\(action)：\(error.localizedDescription)")
+        }
+    }
+
+    func toggleMicrophoneMute() async {
+        guard canToggleMicrophone else { return }
+        if isMicrophoneMuted && !microphoneAvailable {
+            issue = "所选麦克风不可用，已保持静音。请重新连接后再打开麦克风。"
+            return
+        }
+        issue = nil
+        if phase == .paused {
+            isMicrophoneMuted.toggle()
+        } else {
+            // SCStream.updateConfiguration ends an attached SCRecordingOutput.
+            // Close this segment first, then resume with the new microphone state.
+            await stopSegment(for: .switchingMicrophone)
         }
     }
 
@@ -294,7 +311,7 @@ final class RecorderModel: NSObject, ObservableObject {
             issue = nil
             await startSegment()
         } else if phase == .recording {
-            await stopSegment(pausing: true)
+            await stopSegment(for: .pausing)
         }
     }
 
@@ -308,19 +325,20 @@ final class RecorderModel: NSObject, ObservableObject {
             await finishFailedCapture(message: failure)
             return
         }
-        await stopSegment(pausing: false)
+        await stopSegment(for: .finishing)
     }
 
-    private func stopSegment(pausing: Bool) async {
+    private func stopSegment(for transition: RecordingPhase) async {
         guard let stream else { return }
-        phase = pausing ? .pausing : .finishing
+        phase = transition
         do {
             try await stream.stopCapture()
             // The finish callback closes this segment before pause or final export.
         } catch {
             guard self.stream === stream else { return }
             phase = .stopFailed
-            issue = "停止请求失败，请重试：\(error.localizedDescription)"
+            let action = transition == .switchingMicrophone ? "麦克风未切换，请重试停止" : "停止请求失败，请重试"
+            issue = "\(action)：\(error.localizedDescription)"
         }
     }
 
@@ -363,6 +381,7 @@ final class RecorderModel: NSObject, ObservableObject {
     private func clearSession() {
         clearCapture()
         segments = nil
+        isMicrophoneMuted = false
         failedRecordingIssue = nil
         phase = .idle
     }
@@ -442,7 +461,9 @@ extension RecorderModel: SCContentSharingPickerObserver {
 extension RecorderModel: SCRecordingOutputDelegate {
     nonisolated func recordingOutputDidStartRecording(_ recordingOutput: SCRecordingOutput) {
         Task { @MainActor [weak self] in
-            guard let self, output === recordingOutput, phase == .starting else { return }
+            guard let self, output === recordingOutput,
+                phase == .starting || phase == .switchingMicrophone
+            else { return }
             phase = .recording
             progressTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
@@ -465,11 +486,14 @@ extension RecorderModel: SCRecordingOutputDelegate {
                 bytes: recordingOutput.recordedFileSize)
             duration = segments.duration
             fileBytes = segments.bytes
-            let pausing = phase == .pausing
             clearCapture()
-            if pausing {
+            switch phase {
+            case .pausing:
                 phase = .paused
-            } else {
+            case .switchingMicrophone:
+                isMicrophoneMuted.toggle()
+                await startSegment()
+            default:
                 await finishRecording()
             }
         }
