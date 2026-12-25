@@ -38,6 +38,7 @@ struct EasyRecApp: App {
             }
             Button("显示 EasyRec") { RecorderWindowController.shared.show() }
             if recorder.lastRecording != nil {
+                Button("复制视频文件") { recorder.copyRecording() }
                 Button("播放上次录制") { recorder.playRecording() }
                 Button("在 Finder 中显示上次录制") { recorder.revealRecording() }
             }

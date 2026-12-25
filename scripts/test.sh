@@ -23,3 +23,6 @@ swiftc Sources/EasyRec/Capture/CaptureGeometry.swift \
     Sources/EasyRec/Capture/RecordingConfiguration.swift \
     Tests/ConfigurationChecks.swift -o build/configuration-checks
 build/configuration-checks
+swiftc Sources/EasyRec/Capture/RecordingFile.swift \
+    Tests/RecordingFileChecks.swift -o build/recording-file-checks
+build/recording-file-checks

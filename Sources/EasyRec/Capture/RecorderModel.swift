@@ -250,6 +250,9 @@ final class RecorderModel: NSObject, ObservableObject {
             interruption = nil
             duration = 0
             fileBytes = 0
+            if preferences.autoHideToolbar {
+                RecorderWindowController.shared.hideForRecording()
+            }
             await startSegment()
         } catch {
             issue = "启动失败：\(error.localizedDescription)"
@@ -384,6 +387,22 @@ final class RecorderModel: NSObject, ObservableObject {
         if let recoveryDirectory { NSWorkspace.shared.open(recoveryDirectory) }
     }
 
+    func renameRecording(to name: String) throws {
+        guard let lastRecording else { return }
+        self.lastRecording = try RecordingFile.rename(lastRecording, to: name)
+    }
+
+    @discardableResult
+    func copyRecording() -> Bool {
+        guard let lastRecording, FileManager.default.fileExists(atPath: lastRecording.path) else {
+            issue = "找不到录制文件。"
+            return false
+        }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([lastRecording as NSURL])
+    }
+
     func revealRecording() {
         if let lastRecording { NSWorkspace.shared.activateFileViewerSelecting([lastRecording]) }
     }
@@ -401,6 +420,7 @@ final class RecorderModel: NSObject, ObservableObject {
     }
 
     private func clearSession() {
+        RecorderWindowController.shared.restoreAfterRecording()
         clearCapture()
         segments = nil
         isMicrophoneMuted = false

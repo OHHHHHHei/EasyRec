@@ -9,6 +9,8 @@ struct PreferencesChecks {
         var settings = RecorderPreferences(defaults: defaults)
         precondition(settings.systemAudio && !settings.microphone && settings.showsCursor)
         precondition(settings.framesPerSecond == 30 && settings.countdownSeconds == 3)
+        precondition(!settings.autoHideToolbar)
+        settings.autoHideToolbar = true
         settings.systemAudio = false
         settings.microphone = true
         settings.showsCursor = false
