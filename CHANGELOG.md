@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-26
 
 - Trim the start and end of a recording to a new MP4. Lock region proportions and customize filename prefixes and dates.
 - Record the same target again, access ten recent videos from the menu bar and monitor both audio levels. Toggle an enabled microphone with a customizable Command-Shift-M shortcut.
