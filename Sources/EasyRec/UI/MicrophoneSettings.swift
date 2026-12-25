@@ -34,7 +34,9 @@ struct MicrophoneSettings: View {
         }
         .task { monitor.refreshDevices() }
         .task(id: testing) {
-            if testing { await monitor.run(deviceID: recorder.preferences.microphoneDeviceID) }
+            guard testing else { return }
+            await monitor.run(deviceID: recorder.preferences.microphoneDeviceID)
+            if !Task.isCancelled { testing = false }
         }
         .onChange(of: recorder.preferences.microphoneDeviceID) { testing = false }
         .onChange(of: recorder.phase) { if recorder.phase != .idle { testing = false } }

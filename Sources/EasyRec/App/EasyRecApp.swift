@@ -8,7 +8,7 @@ struct EasyRecApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            Text(recorder.phase.title)
+            Text(recorder.phase == .finishing ? recorder.savingStatus : recorder.phase.title)
             if recorder.phase == .countdown {
                 Button("取消倒计时") { recorder.cancelCountdown() }
             }
@@ -30,6 +30,9 @@ struct EasyRecApp: App {
                 }
             }
             Divider()
+            if recorder.canRetryExport {
+                Button("重试保存") { Task { await recorder.retryExport() } }
+            }
             if recorder.recoveryDirectory != nil {
                 Button("打开保留的录制片段") { recorder.revealRecovery() }
             }
@@ -52,7 +55,7 @@ struct EasyRecApp: App {
             case .countdown:
                 Text("\(recorder.countdownRemaining) 秒后录制").monospacedDigit()
             case .requestingMicrophone, .starting, .pausing, .finishing, .stopFailed:
-                Text(recorder.phase.title)
+                Text(recorder.phase == .finishing ? recorder.savingStatus : recorder.phase.title)
             case .idle, .choosing, .choosingDestination, .choosingRegion:
                 Image(systemName: "record.circle").accessibilityLabel("EasyRec")
             }

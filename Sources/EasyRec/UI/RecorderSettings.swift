@@ -30,6 +30,10 @@ struct RecorderSettings: View {
                 Text("MP4").font(.system(size: 10)).foregroundStyle(.secondary)
             }
             Button("框选录制区域…") { recorder.chooseContent(.region) }
+            if #available(macOS 15.2, *) {
+                Toggle("记住上次框选区域", isOn: $recorder.rememberRegions)
+                    .help("按显示器记住选区，关闭后清除已记住的区域")
+            }
             Divider()
             HStack {
                 Text("帧率")
