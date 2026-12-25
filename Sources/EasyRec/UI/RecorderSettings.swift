@@ -145,7 +145,15 @@ struct RecorderSettings: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 8) {
-                Label(localized("保存位置", "Save Folder"), systemImage: "folder").fontWeight(.medium)
+                HStack {
+                    Label(localized("保存位置", "Save Folder"), systemImage: "folder").fontWeight(
+                        .medium)
+                    Spacer()
+                    if let space = recorder.space {
+                        Text(space.label).font(.caption)
+                            .foregroundStyle(space.isLow ? Color.orange : Color.secondary)
+                    }
+                }.task { await recorder.refreshSpace() }
                 Text(recorder.outputDirectory.path)
                     .font(.system(size: 10)).foregroundStyle(.secondary)
                     .lineLimit(2).textSelection(.enabled).help(recorder.outputDirectory.path)

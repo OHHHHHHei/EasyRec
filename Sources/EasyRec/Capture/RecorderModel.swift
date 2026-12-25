@@ -37,6 +37,10 @@ final class RecorderModel: NSObject, ObservableObject {
     private var output: SCRecordingOutput?
     private var segmentURL: URL?
     private var segments: RecordingSegments?
+    @Published private(set) var space: RecordingSpace?
+    @Published private(set) var recoveries = PendingRecording.load() {
+        didSet { PendingRecording.save(recoveries) }
+    }
     @Published private(set) var recoveryDirectory: URL?
     @Published private(set) var exportProgress: Double?
     private var failedExport: RecordingSegments?
@@ -178,6 +182,13 @@ final class RecorderModel: NSObject, ObservableObject {
         guard response == .OK, let url = panel.url else { return }
         outputDirectory = url.standardizedFileURL
         UserDefaults.standard.set(outputDirectory.path, forKey: Self.outputDirectoryKey)
+        await refreshSpace()
+    }
+
+    func refreshSpace() async {
+        let directory = outputDirectory
+        let latest = await RecordingSpace.read(in: directory)
+        if directory == outputDirectory, latest != space { space = latest }
     }
 
     func openOutputDirectory() {
@@ -236,6 +247,7 @@ final class RecorderModel: NSObject, ObservableObject {
             try FileManager.default.createDirectory(
                 at: outputDirectory, withIntermediateDirectories: true)
 
+            await refreshSpace()
             if preferences.microphone {
                 if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
                     phase = .requestingMicrophone
@@ -260,8 +272,11 @@ final class RecorderModel: NSObject, ObservableObject {
                 countdownTask = nil
                 phase = .starting
             }
-            segments = try RecordingSegments(
+            let item = PendingRecording(
                 destination: nextRecordingURL(), framesPerSecond: preferences.framesPerSecond)
+            segments = try RecordingSegments(
+                destination: item.destination, framesPerSecond: item.framesPerSecond)
+            recoveries = [item] + recoveries.filter { $0.id != item.id }
             lastRecording = nil
             recoveryDirectory = nil
             failedExport = nil
@@ -390,6 +405,38 @@ final class RecorderModel: NSObject, ObservableObject {
         region = nil
     }
 
+    func forgetRecovery(_ item: PendingRecording) {
+        recoveries.removeAll { $0.id == item.id }
+        if failedExport?.destination == item.destination { failedExport = nil }
+        if recoveryDirectory == item.directory { recoveryDirectory = nil }
+    }
+
+    func recover(_ item: PendingRecording) async {
+        guard phase == .idle else { return }
+        phase = .finishing
+        defer { phase = .idle }
+        interruption = nil
+        recoveryDirectory = item.directory
+        failedExport = nil
+        issue = nil
+        do {
+            let parts = try await item.loadSegments()
+            guard !parts.files.isEmpty else {
+                issue = localized(
+                    "未找到可用的视频片段。原文件已保留。", "No readable video segments. Files kept in place.")
+                return
+            }
+            try FileManager.default.createDirectory(
+                at: outputDirectory, withIntermediateDirectories: true)
+            let proposed = outputDirectory.appendingPathComponent(
+                item.destination.lastPathComponent)
+            await save(parts, to: RecordingSegments.availableDestination(proposed))
+        } catch {
+            issue =
+                localized("无法恢复录制：", "Could not recover recording. ") + error.localizedDescription
+        }
+    }
+
     func retryExport() async {
         guard phase == .idle, let failedExport else { return }
         let proposed = outputDirectory.appendingPathComponent(
@@ -403,12 +450,20 @@ final class RecorderModel: NSObject, ObservableObject {
         issue = nil
         do {
             lastRecording = try await segments.save(to: destination) { self.exportProgress = $0 }
+            recoveries.removeAll { $0.destination == segments.destination }
             failedExport = nil
             recoveryDirectory = nil
             issue = interruption.map {
                 localized(
                     "录制已中断，已保存结束前的内容：\($0)",
                     "Recording interrupted. Saved the available footage. \($0)")
+            }
+            if segments.skippedParts > 0 {
+                recoveryDirectory = segments.directory
+                issue = localized(
+                    "已恢复可用内容。另有 \(segments.skippedParts) 个无法读取的片段保留在原文件夹。",
+                    "Recovered the readable footage. Kept \(segments.skippedParts) unreadable parts in the original folder."
+                )
             }
         } catch {
             failedExport = segments
@@ -469,6 +524,11 @@ final class RecorderModel: NSObject, ObservableObject {
 
     private func preserveFailedSession() {
         if let segments {
+            if rmdir(segments.directory.path) == 0 {
+                recoveries.removeAll { $0.destination == segments.destination }
+                clearSession()
+                return
+            }
             recoveryDirectory = segments.directory
             issue =
                 (issue ?? localized("录制失败", "Recording failed"))
@@ -557,6 +617,7 @@ extension RecorderModel: SCRecordingOutputDelegate {
             phase = .recording
             activeTime.resume(at: ProcessInfo.processInfo.systemUptime)
             progressTask = Task { @MainActor [weak self] in
+                var nextSpaceCheck = ProcessInfo.processInfo.systemUptime + 10
                 while !Task.isCancelled {
                     guard let self, let output else { return }
                     fileBytes = (segments?.bytes ?? 0) + output.recordedFileSize
@@ -568,6 +629,10 @@ extension RecorderModel: SCRecordingOutputDelegate {
                     if remaining == 0 && phase == .recording {
                         await stop()
                         return
+                    }
+                    if ProcessInfo.processInfo.systemUptime >= nextSpaceCheck {
+                        nextSpaceCheck = ProcessInfo.processInfo.systemUptime + 10
+                        Task { await self.refreshSpace() }
                     }
                     let delay = min(1, max(0.1, remaining ?? 1))
                     do { try await Task.sleep(for: .seconds(delay)) } catch { return }
@@ -629,3 +694,12 @@ extension RecorderModel: SCStreamDelegate {
         }
     }
 }
+
+#if EASYREC_CAPTURE_TEST
+extension RecorderModel {
+    func selectTestWindow(_ window: SCWindow, crop: CGRect) {
+        filter = SCContentFilter(desktopIndependentWindow: window)
+        region = crop
+    }
+}
+#endif

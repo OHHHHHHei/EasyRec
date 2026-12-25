@@ -82,7 +82,9 @@ Microphone settings are also available by right-clicking the microphone tile. Th
 
 Choose **System**, **简体中文** or **English** under **General → Language**. System dialogs follow macOS.
 
-When joining segments, the toolbar and menu bar show export progress. If saving fails, choose **Retry Save** before quitting or starting another recording. You can change the save folder first. Original segments remain available after a failed save.
+When joining segments, the toolbar and menu bar show export progress. If saving fails, choose **Retry Save** before quitting or starting another recording. You can change the save folder first. If you restart EasyRec, open **Unfinished Recordings** in the menu bar to recover readable parts to the current save folder. Forgetting an entry leaves the files on disk. An interrupted file that never finished writing may be unreadable. This list tracks sessions started with recovery support.
+
+**General → Save Folder** shows free space. Below 1 GB the toolbar and menu bar warn you. Recording continues until you stop it or reach the time limit.
 
 ## Development
 

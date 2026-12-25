@@ -7,6 +7,7 @@ final class RecordingSegments {
     let directory: URL
     private(set) var files: [URL] = []
     private(set) var bytes = 0
+    var skippedParts = 0
     private let frameDuration: CMTime
 
     init(destination: URL, framesPerSecond: Int = 30) throws {
@@ -14,6 +15,12 @@ final class RecordingSegments {
         self.destination = destination
         directory = destination.deletingPathExtension().appendingPathExtension("segments")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    }
+
+    init(reopening item: PendingRecording) {
+        destination = item.destination
+        directory = item.directory
+        frameDuration = CMTime(value: 1, timescale: Int32(item.framesPerSecond))
     }
 
     var nextURL: URL { directory.appendingPathComponent("part-\(files.count + 1).mp4") }
