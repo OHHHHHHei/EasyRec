@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Optionally hide the toolbar when capture starts. Bring it back after saving without activating EasyRec.
+- Preview the last video inline, copy the file or rename it from the toolbar.
+
 - Render silent gaps in single-track exports for decoders that replay audio across MP4 edits.
 - Report progress for multi-segment exports. Retry a failed save in the current folder or choose another folder before retrying.
 - Keep the previous target when a replacement is cancelled. Remember the last confirmed crop per display, with a setting to clear saved regions.

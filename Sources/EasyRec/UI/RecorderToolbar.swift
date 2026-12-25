@@ -239,9 +239,8 @@ struct RecorderToolbar: View {
                     .buttonStyle(.plain).foregroundStyle(RecorderAppearance.selectionColor)
             } else if let progress = recorder.exportProgress {
                 ProgressView(value: progress).frame(width: 102).controlSize(.small)
-            } else if recorder.lastRecording != nil && canConfigure && !recorder.canStart {
-                Button("播放") { recorder.playRecording() }.buttonStyle(.plain)
-                Button("文件") { recorder.revealRecording() }.buttonStyle(.plain)
+            } else if let url = recorder.lastRecording, canConfigure && !recorder.canStart {
+                RecordingActions(recorder: recorder, url: url)
             }
         }
         .font(.system(size: 10)).foregroundStyle(.secondary)

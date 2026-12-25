@@ -19,7 +19,23 @@ final class RecorderWindowController {
     private(set) var window: NSWindow?
     private init() {}
 
+    private var automaticallyHidden = false
+
+    func hideForRecording() {
+        guard window?.isVisible == true else { return }
+        automaticallyHidden = true
+        hide()
+    }
+
+    func restoreAfterRecording() {
+        guard automaticallyHidden else { return }
+        automaticallyHidden = false
+        // Return the toolbar without taking keyboard focus from another application.
+        window?.orderFrontRegardless()
+    }
+
     func show() {
+        automaticallyHidden = false
         if window == nil { window = makeWindow() }
         NSApp.unhide(nil)
         if window?.isMiniaturized == true { window?.deminiaturize(nil) }

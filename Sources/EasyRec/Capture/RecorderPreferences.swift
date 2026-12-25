@@ -1,6 +1,7 @@
 import Foundation
 
 struct RecorderPreferences: Equatable {
+    var autoHideToolbar = false
     var systemAudio = true
     var microphone = false
     var showsCursor = true
@@ -9,6 +10,7 @@ struct RecorderPreferences: Equatable {
     var microphoneDeviceID = ""
 
     init(defaults: UserDefaults = .standard) {
+        autoHideToolbar = defaults.bool(forKey: "autoHideToolbar")
         microphoneDeviceID = defaults.string(forKey: "microphoneDeviceID") ?? ""
         systemAudio = defaults.object(forKey: "systemAudio") as? Bool ?? true
         microphone = defaults.bool(forKey: "microphone")
@@ -19,6 +21,7 @@ struct RecorderPreferences: Equatable {
     }
 
     func save(to defaults: UserDefaults = .standard) {
+        defaults.set(autoHideToolbar, forKey: "autoHideToolbar")
         defaults.set(microphoneDeviceID, forKey: "microphoneDeviceID")
         defaults.set(systemAudio, forKey: "systemAudio")
         defaults.set(microphone, forKey: "microphone")

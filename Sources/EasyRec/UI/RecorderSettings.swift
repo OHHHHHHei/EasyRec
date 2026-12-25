@@ -51,6 +51,8 @@ struct RecorderSettings: View {
             }
             .pickerStyle(.segmented)
             Toggle("显示鼠标指针", isOn: $recorder.preferences.showsCursor).toggleStyle(.switch)
+            Toggle("录制时自动隐藏工具栏", isOn: $recorder.preferences.autoHideToolbar)
+                .toggleStyle(.switch)
             MicrophoneSettings(recorder: recorder)
             Button {
                 editingShortcuts = true
