@@ -30,6 +30,22 @@ struct ConfigurationChecks {
         let store = UserDefaults(suiteName: suite)!
         defer { store.removePersistentDomain(forName: suite) }
         var preferences = RecorderPreferences(defaults: store)
+        let ordinary = preferences.recordingConfiguration(size: size, region: nil, muted: false)
+        precondition(!ordinary.showMouseClicks && ordinary.showsCursor)
+        preferences.showsCursor = false
+        preferences.showMouseClicks = true
+        let highlighted = preferences.recordingConfiguration(size: size, region: nil, muted: false)
+        precondition(highlighted.showMouseClicks && !highlighted.showsCursor)
+        precondition(highlighted.pixelFormat == kCVPixelFormatType_32BGRA)
+        for preset in RecorderPreferences.Quality.allCases {
+            let wide = try CaptureGeometry.fit(
+                width: 3840, height: 2160, scale: 2, maxEdge: Double(preset.rawValue))
+            precondition(wide.width == preset.rawValue && wide.height == preset.rawValue * 9 / 16)
+            let small = try CaptureGeometry.fit(
+                width: 160, height: 90, scale: 2, maxEdge: Double(preset.rawValue))
+            precondition(small.width == 320 && small.height == 180)
+        }
+        print("PASS: All quality limits preserve aspect and avoid upscaling")
         preferences.microphoneDeviceID = "test-input"
         for systemAudio in [true, false] {
             preferences.systemAudio = systemAudio
@@ -44,10 +60,14 @@ struct ConfigurationChecks {
                         precondition(segment.microphoneCaptureDeviceID == "test-input")
                     }
                     precondition(segment.sourceRect == config.sourceRect)
+                    precondition(segment.showMouseClicks && !segment.showsCursor)
                     precondition(segment.width == 1300 && segment.height == 834)
                 }
             }
         }
+        print(
+            "PASS: Click highlighting is opt-in and independent of cursor visibility across segments"
+        )
         print("PASS: Mute and restore preserve system sound, microphone selection and crop")
         print("PASS: Preview crop, Retina scaling, silent configuration and frame conversion")
     }

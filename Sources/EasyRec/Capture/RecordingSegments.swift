@@ -6,7 +6,6 @@ final class RecordingSegments {
     let destination: URL
     let directory: URL
     private(set) var files: [URL] = []
-    private(set) var duration: TimeInterval = 0
     private(set) var bytes = 0
 
     init(destination: URL) throws {
@@ -17,9 +16,8 @@ final class RecordingSegments {
 
     var nextURL: URL { directory.appendingPathComponent("part-\(files.count + 1).mp4") }
 
-    func append(_ url: URL, duration: TimeInterval, bytes: Int) {
+    func append(_ url: URL, bytes: Int) {
         files.append(url)
-        self.duration += duration.isFinite ? duration : 0
         self.bytes += bytes
     }
 
@@ -132,8 +130,9 @@ private enum SegmentError: LocalizedError {
     case noVideo, exportUnavailable
     var errorDescription: String? {
         switch self {
-        case .noVideo: return "录制片段没有可用的视频画面。"
-        case .exportUnavailable: return "无法创建 MP4 导出任务。"
+        case .noVideo: return localized("录制片段没有可用的视频画面。", "No usable video in this segment.")
+        case .exportUnavailable:
+            return localized("无法创建 MP4 导出任务。", "Could not create the MP4 export session.")
         }
     }
 }

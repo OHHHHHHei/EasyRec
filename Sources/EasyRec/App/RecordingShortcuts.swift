@@ -55,16 +55,23 @@ final class RecordingShortcuts: ObservableObject {
     }
 
     func apply(_ proposed: [RecordingShortcut]) -> String? {
-        guard handler != nil else { return "快捷键服务不可用，请重新打开 EasyRec。" }
+        guard handler != nil else {
+            return localized(
+                "快捷键服务不可用，请重新打开 EasyRec。", "Shortcuts are unavailable. Reopen EasyRec.")
+        }
         let ids = Set(proposed.map(\.hotKeyID))
-        guard ids.count == proposed.count else { return "不同操作不能使用相同的快捷键。" }
+        guard ids.count == proposed.count else {
+            return localized("不同操作不能使用相同的快捷键。", "Choose a different shortcut for each action.")
+        }
 
         // Keep the old bindings live until every new combination is available.
         var added: [UInt32: EventHotKeyRef] = [:]
         for binding in proposed where registrations[binding.hotKeyID] == nil {
             guard let reference = register(binding) else {
                 for ref in added.values { UnregisterEventHotKey(ref) }
-                return "\(binding.label) 不可用，请选择其他组合。"
+                return localized(
+                    "\(binding.label) 不可用，请选择其他组合。",
+                    "\(binding.label) is unavailable. Choose another combination.")
             }
             added[binding.hotKeyID] = reference
         }

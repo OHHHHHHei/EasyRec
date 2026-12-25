@@ -18,7 +18,8 @@ struct ToolbarTile: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon).font(.system(size: 16, weight: .medium))
-                Text(title).font(.system(size: 10, weight: .medium))
+                Text(title).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             .frame(width: 44, height: 42)
             .foregroundStyle(selected ? RecorderAppearance.selectionColor : .primary.opacity(0.8))
@@ -32,7 +33,10 @@ struct ToolbarTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(selected ? "已开启或选中" : "未开启或选中")
+        .accessibilityValue(
+            selected
+                ? localized("已开启或选中", "On or selected") : localized("未开启或选中", "Off or unselected")
+        )
         .onHover { hovering = $0 }
     }
 }

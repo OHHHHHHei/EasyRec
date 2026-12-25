@@ -18,7 +18,7 @@ ffmpeg -v error -f lavfi -i color=c=blue:s=320x180:r=30:d=1 \
 ffmpeg -v error -i "$easyrec_fixture_dir/first.mp4" -map 0:v -map 0:a:0 -c copy "$easyrec_fixture_dir/system.mp4"
 ffmpeg -v error -i "$easyrec_fixture_dir/first.mp4" -map 0:v -map 0:a:0 -c:v copy -c:a aac -ar 48000 -ac 2 "$easyrec_fixture_dir/tone.mp4"
 ffmpeg -v error -i "$easyrec_fixture_dir/second.mp4" -map 0:v -map 0:a:0 -c:v copy -c:a aac -ar 48000 -ac 2 "$easyrec_fixture_dir/restored.mp4"
-swiftc -parse-as-library Sources/EasyRec/Capture/RecordingSegments.swift \
+swiftc Sources/EasyRec/App/AppLanguage.swift -parse-as-library Sources/EasyRec/Capture/RecordingSegments.swift \
     Tests/SegmentChecks.swift -o build/segment-checks
 build/segment-checks "$easyrec_fixture_dir"
 ffmpeg -v error -xerror -i "$easyrec_fixture_dir/joined.mp4" -map 0 -fps_mode passthrough -enc_time_base demux -f null -

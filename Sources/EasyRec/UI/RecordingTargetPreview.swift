@@ -15,7 +15,7 @@ struct RecordingTargetSummary: View {
             Button {
                 showsPreview = true
             } label: {
-                Label("预览", systemImage: "eye")
+                Label(localized("预览", "Preview"), systemImage: "eye")
                     .foregroundStyle(RecorderAppearance.selectionColor)
             }
             .fixedSize().buttonStyle(.plain)
@@ -51,12 +51,13 @@ private struct RecordingTargetPreview: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .buttonStyle(.plain).accessibilityLabel("刷新预览")
+                .buttonStyle(.plain).accessibilityLabel(localized("刷新预览", "Refresh preview"))
                 .disabled(image == nil && failure == nil)
             }
             Group {
                 if let image {
-                    Image(image, scale: 1, label: Text("录制内容预览")).resizable().scaledToFit()
+                    Image(image, scale: 1, label: Text(localized("录制内容预览", "Recording preview")))
+                        .resizable().scaledToFit()
                 } else if let failure {
                     Text(failure)
                         .font(.callout).foregroundStyle(.secondary).padding()
@@ -67,8 +68,12 @@ private struct RecordingTargetPreview: View {
             .frame(width: 300, height: 168)
             .background(.black.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            Text(verbatim: "输出 \(size.width) × \(size.height) 像素 · 单帧预览")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(
+                verbatim: localized(
+                    "输出 \(size.width) × \(size.height) 像素 · 单帧预览",
+                    "Output \(size.width) × \(size.height) px · Still preview")
+            )
+            .font(.caption).foregroundStyle(.secondary)
         }
         .padding(14).frame(width: 328).preferredColorScheme(.light)
         .presentationBackground(.white)
@@ -81,7 +86,10 @@ private struct RecordingTargetPreview: View {
                 if !Task.isCancelled { image = frame }
             } catch {
                 if !Task.isCancelled {
-                    failure = "无法预览，请刷新或重新选择录制目标。\n\(error.localizedDescription)"
+                    failure = localized(
+                        "无法预览，请刷新或重新选择录制目标。\n\(error.localizedDescription)",
+                        "Refresh the preview or select the source again.\n\(error.localizedDescription)"
+                    )
                 }
             }
         }

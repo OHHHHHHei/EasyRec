@@ -15,7 +15,7 @@ final class RegionSelectionController {
         let window = RegionPanel(
             contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
-        window.title = "框选录制区域"
+        window.title = localized("框选录制区域", "Select Region")
         window.isOpaque = false
         window.backgroundColor = .clear
         window.level = .screenSaver
@@ -93,10 +93,14 @@ private final class RegionSelectionView: NSView {
         bar.layer?.cornerRadius = 12
         sizeLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         bar.addArrangedSubview(sizeLabel)
-        let reset = NSButton(title: "重选", target: self, action: #selector(resetSelection))
-        reset.toolTip = "删除当前选区并重新框选（Delete）"
-        let cancel = NSButton(title: "取消", target: self, action: #selector(cancelSelection))
-        let confirm = NSButton(title: "确认", target: self, action: #selector(confirmSelection))
+        let reset = NSButton(
+            title: localized("重选", "Reset"), target: self, action: #selector(resetSelection))
+        reset.toolTip = localized(
+            "删除当前选区并重新框选（Delete）", "Clear the selection and start again (Delete)")
+        let cancel = NSButton(
+            title: localized("取消", "Cancel"), target: self, action: #selector(cancelSelection))
+        let confirm = NSButton(
+            title: localized("确认", "Confirm"), target: self, action: #selector(confirmSelection))
         confirm.keyEquivalent = "\r"
         for button in [reset, cancel, confirm] {
             button.bezelStyle = .rounded
@@ -238,7 +242,9 @@ private final class RegionSelectionView: NSView {
     }
 
     private var dimensions: String {
-        "\(Int(selection.width)) × \(Int(selection.height)) 点"
+        localized(
+            "\(Int(selection.width)) × \(Int(selection.height)) 点",
+            "\(Int(selection.width)) × \(Int(selection.height)) pt")
     }
 
     private func updateControls() {
@@ -292,11 +298,16 @@ private final class RegionSelectionView: NSView {
 
         let text: String
         if selection.isEmpty {
-            text = "拖动框选录制区域  ·  空格居中框选  ·  Esc 取消"
+            text = localized(
+                "拖动框选录制区域  ·  空格居中框选  ·  Esc 取消",
+                "Drag to select  ·  Space centers a region  ·  Esc cancels")
         } else if drag != nil {
             text = dimensions
         } else {
-            text = "拖动边框调整  ·  方向键移动  ·  ⌥ 方向键缩放  ·  回车确认  ·  Esc 取消"
+            text = localized(
+                "拖动边框调整  ·  方向键移动  ·  ⌥ 方向键缩放  ·  回车确认  ·  Esc 取消",
+                "Drag edges to resize  ·  Arrows move  ·  ⌥ Arrows resize  ·  Return confirms  ·  Esc cancels"
+            )
         }
         let label = NSAttributedString(
             string: text,

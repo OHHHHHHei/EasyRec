@@ -5,8 +5,11 @@ enum RecordingFile {
         case invalidName, occupied
         var errorDescription: String? {
             switch self {
-            case .invalidName: return "请输入有效的文件名，不能包含 / 或 :。"
-            case .occupied: return "已有同名文件，请换一个名字。"
+            case .invalidName:
+                return localized(
+                    "请输入有效的文件名，不能包含 / 或 :。", "Enter a visible file name without slashes or colons.")
+            case .occupied:
+                return localized("已有同名文件，请换一个名字。", "That name is already in use. Choose another.")
             }
         }
     }

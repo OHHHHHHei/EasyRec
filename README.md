@@ -9,7 +9,7 @@
 
 EasyRec keeps everyday screen recording close at hand. Choose a screen or window, turn on the audio you need, and save a video straight to your folder.
 
-> This guide describes the development build. The 0.2.1 download predates previews, adjustable regions, the menu bar timer, microphone muting and custom shortcuts. Build from source to try them.
+> This guide describes the development build. The 0.2.1 download is an earlier release. Build from this branch to try the features listed under [Unreleased](CHANGELOG.md).
 
 ## Features
 
@@ -51,28 +51,40 @@ The local development build is not Developer ID signed or notarized. For univers
 
 ## Record something
 
-1. Click **屏幕** (Screen) or **窗口** (Window), then confirm your selection in the system picker.
-2. Choose **系统音** (System Audio) and **麦克风** (Microphone). Blue means enabled.
-3. Click the red **录制** (Record) button. Click **停止** (Stop) to finish saving.
-4. Use **播放** (Play) or **文件** (File) to open the result.
+1. Click **Screen** or **Window**, then confirm the source in the system picker.
+2. Enable **System** for system sound or **Mic** for narration. Blue means enabled.
+3. Click **Record**, then **Stop** when you are done.
+4. Click **Preview** for inline playback, **Play** for your default player or **Finder** to locate the file. **Copy** puts the MP4 file on the clipboard. **Rename** changes its name without overwriting other files.
 
-The gear opens the save folder, frame rate, and pointer settings. New installations save to `~/Movies/EasyRec`; your chosen folder is remembered. The × hides the toolbar. Reopen it from the menu bar or Dock, and use the menu bar to stop a recording while it is hidden.
+The gear opens three tabs.
+
+| Tab | Controls |
+| --- | --- |
+| Record | Quality, frame rate, countdown, auto-stop, cursor, click highlights and region selection |
+| Mic | Input device and level test |
+| General | Language, automatic hiding, remembered regions, global shortcuts and save folder |
+
+**High**, **Standard** and **Small** cap the longer edge at 3840, 1920 and 1280 pixels. Smaller sources keep their original dimensions. **Auto-stop** accepts 1–1440 minutes and excludes the countdown and pauses. Both the time limit and quality persist. Click highlighting uses the native macOS ring and works independently of cursor visibility.
+
+New installations save to `~/Movies/EasyRec`. The × hides the toolbar. With **Auto-hide toolbar while recording** enabled, the toolbar hides after countdown and returns after saving without taking keyboard focus. A manually hidden toolbar stays hidden. Use the menu bar to stop the recording or reopen the toolbar.
 
 ### Check the frame
 
-Open the arrow beside **屏幕** and choose **框选区域…**. Confirm the display, then drag a rectangle or press Space for a centered selection. Drag inside to move it or drag an edge or corner to resize. Arrow keys move the selection. Option plus arrows resizes it. Add Shift for 10-point steps. Return confirms, Delete resets and Escape cancels.
+Open the arrow beside **Screen** and choose **Select Region…**. Confirm the display, then drag a rectangle or press Space for a centered selection. Drag inside to move it or drag an edge or corner to resize. Arrow keys move the selection. Option plus arrows resizes it. Add Shift for 10-point steps. Return confirms, Delete resets and Escape cancels.
 
-The toolbar shows the output size in pixels. Click **预览** for a still frame that stays in memory. Click **区域** to adjust the same crop again. Cancelling an adjustment keeps the previous crop.
+The toolbar shows the output size in pixels. Click **Preview** for a still frame that stays in memory. Click **Region** to adjust the same crop again. Cancelling a new selection keeps the previous target. EasyRec remembers the confirmed rectangle for each display. A new recording still requires system selection and confirmation. Turn off **Remember last region** to clear saved coordinates.
 
 ### Control the recording
 
 Enable the microphone before recording to mute or restore it from the toolbar or menu bar, even while paused. This keeps the system audio setting and the next recording's microphone preference intact. Switching during capture starts a new segment, which may briefly interrupt audio and video. EasyRec joins the segments into one MP4 when you stop.
 
-By default **Command-Shift-R** starts or stops recording and cancels a countdown, **Command-Shift-E** toggles the toolbar and **Command-Shift-P** pauses or resumes. Edit or reset these bindings under **设置 → 全局快捷键** and click **保存**. If a combination is duplicated or unavailable, the previous bindings stay active.
+By default **Command-Shift-R** starts or stops recording and cancels a countdown, **Command-Shift-E** toggles the toolbar and **Command-Shift-P** pauses or resumes. Edit or reset these bindings under **Settings → General → Global Shortcuts** and click **Save**. If a combination is duplicated or unavailable, the previous bindings stay active.
 
 Microphone settings are also available by right-clicking the microphone tile. The level test starts only after you request it, never saves or plays audio, and stops when its popover closes. Microphone access is requested for recording or an explicit input test. macOS handles screen-sharing selection and any required permissions. Settings apply to the next recording.
 
-The interface is currently in Simplified Chinese. English UI localization is not yet implemented.
+Choose **System**, **简体中文** or **English** under **General → Language**. System dialogs follow macOS.
+
+When joining segments, the toolbar and menu bar show export progress. If saving fails, choose **Retry Save** before quitting or starting another recording. You can change the save folder first. Original segments remain available after a failed save.
 
 ## Development
 

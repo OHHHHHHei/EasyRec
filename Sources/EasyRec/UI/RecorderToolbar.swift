@@ -14,10 +14,11 @@ struct RecorderToolbar: View {
                 Image(systemName: "circle.grid.2x3.fill")
                     .font(.system(size: 8))
                     .foregroundStyle(.secondary.opacity(0.55))
-                    .frame(width: 8).help("拖动工具栏")
+                    .frame(width: 8).help(localized("拖动工具栏", "Drag toolbar"))
                 HStack(spacing: 0) {
                     ToolbarTile(
-                        recorder.selectedTarget == .region ? "区域" : "屏幕",
+                        recorder.selectedTarget == .region
+                            ? localized("区域", "Region") : localized("屏幕", "Screen"),
                         icon: recorder.selectedTarget == .region ? "viewfinder" : "display",
                         selected: recorder.selectedTarget == .display
                             || recorder.selectedTarget == .region
@@ -28,7 +29,11 @@ struct RecorderToolbar: View {
                             recorder.chooseContent(.display)
                         }
                     }
-                    .help(recorder.selectedTarget == .region ? "调整当前录制区域" : "选择录制屏幕")
+                    .help(
+                        recorder.selectedTarget == .region
+                            ? localized("调整当前录制区域", "Adjust current region")
+                            : localized("选择录制屏幕", "Choose a screen")
+                    )
                     .contextMenu { screenChoices }
                     Menu {
                         screenChoices
@@ -38,19 +43,30 @@ struct RecorderToolbar: View {
                             .frame(width: 16, height: 40).contentShape(Rectangle())
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .accessibilityLabel("选择屏幕或区域").help("录制整个屏幕或框选区域")
+                    .accessibilityLabel(localized("选择屏幕或区域", "Choose screen or region")).help(
+                        localized("录制整个屏幕或框选区域", "Capture a whole screen or select a region"))
                 }
                 .disabled(!canConfigure)
-                ToolbarTile("窗口", icon: "macwindow", selected: recorder.selectedTarget == .window) {
+                ToolbarTile(
+                    localized("窗口", "Window"), icon: "macwindow",
+                    selected: recorder.selectedTarget == .window
+                ) {
                     recorder.chooseContent(.window)
                 }
-                .disabled(!canConfigure).help("选择要录制的应用窗口")
+                .disabled(!canConfigure).help(
+                    localized("选择要录制的应用窗口", "Choose an application window"))
                 toolbarDivider
-                ToolbarTile("系统音", icon: "waveform", selected: recorder.preferences.systemAudio) {
+                ToolbarTile(
+                    localized("系统音", "System"), icon: "waveform",
+                    selected: recorder.preferences.systemAudio
+                ) {
                     recorder.preferences.systemAudio.toggle()
                 }
                 .disabled(!canConfigure)
-                .help(recorder.preferences.systemAudio ? "系统声音已开启，点击关闭" : "系统声音已关闭，点击开启")
+                .help(
+                    recorder.preferences.systemAudio
+                        ? localized("系统声音已开启，点击关闭", "System audio on. Click to turn off.")
+                        : localized("系统声音已关闭，点击开启", "System audio off. Click to turn on."))
                 microphoneTile
                 toolbarDivider
                 Spacer(minLength: 0)
@@ -63,7 +79,10 @@ struct RecorderToolbar: View {
                         .frame(width: 26, height: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundStyle(.primary.opacity(0.8))
-                .accessibilityLabel("设置").help("录制选项、快捷键与保存位置")
+                .disabled(!canConfigure)
+                .accessibilityLabel(localized("设置", "Settings")).help(
+                    localized("录制选项、快捷键与保存位置", "Recording options, shortcuts and save folder")
+                )
                 .popover(isPresented: $showsSettings, arrowEdge: .bottom) {
                     RecorderSettings(recorder: recorder) {
                         showsSettings = false
@@ -81,8 +100,11 @@ struct RecorderToolbar: View {
                         .frame(width: 20, height: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
-                .accessibilityLabel("隐藏工具栏")
-                .help("\(shortcuts.label(for: .toolbar)) 显示／隐藏工具栏")
+                .accessibilityLabel(localized("隐藏工具栏", "Hide toolbar"))
+                .help(
+                    localized(
+                        "\(shortcuts.label(for: .toolbar)) 显示／隐藏工具栏",
+                        "\(shortcuts.label(for: .toolbar)) Show or hide toolbar"))
             }
             .frame(height: 44)
             statusLine.frame(height: 14).padding(.leading, 17).padding(.trailing, 4)
@@ -96,22 +118,35 @@ struct RecorderToolbar: View {
         .clipShape(RecorderAppearance.toolbarShape)
         .preferredColorScheme(.light)
         .onExitCommand { recorder.cancelPreparation() }
+        .onChange(of: recorder.phase) {
+            if !canConfigure {
+                showsSettings = false
+                showsMicrophone = false
+            }
+        }
     }
 
     @ViewBuilder private var screenChoices: some View {
-        Button("录制整个屏幕") { recorder.chooseContent(.display) }
-        Button("框选区域…") { recorder.chooseContent(.region) }
+        Button(localized("录制整个屏幕", "Record Entire Screen")) { recorder.chooseContent(.display) }
+        if #available(macOS 15.2, *) {
+            Button(localized("框选区域…", "Select Region…")) { recorder.chooseContent(.region) }
+        }
     }
 
     private var microphoneTile: some View {
         let enabled = recorder.preferences.microphone && !recorder.isMicrophoneMuted
         let help =
             !recorder.phase.isBusy
-            ? (enabled ? "麦克风已开启，点击关闭" : "麦克风已关闭，点击开启")
+            ? (enabled
+                ? localized("麦克风已开启，点击关闭", "Microphone on. Click to turn off.")
+                : localized("麦克风已关闭，点击开启", "Microphone off. Click to turn on."))
             : (recorder.preferences.microphone
-                ? (enabled ? "麦克风静音" : "恢复麦克风") : "本次录制未开启麦克风")
+                ? (enabled
+                    ? localized("麦克风静音", "Mute microphone")
+                    : localized("恢复麦克风", "Unmute Microphone"))
+                : localized("本次录制未开启麦克风", "Microphone was off when recording started"))
         return ToolbarTile(
-            recorder.isMicrophoneMuted ? "已静音" : "麦克风",
+            recorder.isMicrophoneMuted ? localized("已静音", "Muted") : localized("麦克风", "Mic"),
             icon: enabled ? "mic.fill" : "mic.slash", selected: enabled
         ) {
             if canConfigure {
@@ -122,10 +157,12 @@ struct RecorderToolbar: View {
         }
         .disabled(!canConfigure && !recorder.canToggleMicrophone)
         .help(help)
-        .accessibilityLabel(recorder.phase.isBusy ? help : "麦克风")
+        .accessibilityLabel(recorder.phase.isBusy ? help : localized("麦克风", "Mic"))
         .contextMenu {
             if canConfigure {
-                Button("麦克风设备与音量…") { showsMicrophone = true }
+                Button(localized("麦克风设备与音量…", "Microphone and Input Level…")) {
+                    showsMicrophone = true
+                }
             }
         }
         .popover(isPresented: $showsMicrophone) {
@@ -157,8 +194,10 @@ struct RecorderToolbar: View {
                 }
                 Text(
                     recorder.phase == .countdown
-                        ? "取消"
-                        : recorder.phase == .stopFailed ? "重试" : recorder.canStop ? "停止" : "录制"
+                        ? localized("取消", "Cancel")
+                        : recorder.phase == .stopFailed
+                            ? localized("重试", "Retry")
+                            : recorder.canStop ? localized("停止", "Stop") : localized("录制", "Record")
                 )
                 .font(.system(size: 12, weight: .semibold))
             }
@@ -170,13 +209,19 @@ struct RecorderToolbar: View {
         .buttonStyle(.plain)
         .disabled(!recorder.canStart && !recorder.canStop && recorder.phase != .countdown)
         .accessibilityLabel(
-            recorder.phase == .countdown ? "取消倒计时" : recorder.canStop ? "停止并保存" : "开始录制"
+            recorder.phase == .countdown
+                ? localized("取消倒计时", "Cancel Countdown")
+                : recorder.canStop
+                    ? localized("停止并保存", "Stop and Save") : localized("开始录制", "Start Recording")
         )
         .help(
             recorder.phase == .countdown
-                ? "取消倒计时"
+                ? localized("取消倒计时", "Cancel Countdown")
                 : recorder.canStart || recorder.canStop
-                    ? "\(shortcuts.label(for: .record)) 开始／停止录制" : "先选择屏幕或窗口")
+                    ? localized(
+                        "\(shortcuts.label(for: .record)) 开始／停止录制",
+                        "\(shortcuts.label(for: .record)) Start or stop recording")
+                    : localized("先选择屏幕或窗口", "Choose a screen or window first"))
     }
 
     private var statusLine: some View {
@@ -185,17 +230,22 @@ struct RecorderToolbar: View {
                 Button {
                     showsIssue = true
                 } label: {
-                    Label("录制出现问题 · 查看详情", systemImage: "exclamationmark.circle")
-                        .foregroundStyle(.orange)
+                    Label(
+                        localized("录制出现问题 · 查看详情", "Recording issue · Details"),
+                        systemImage: "exclamationmark.circle"
+                    )
+                    .foregroundStyle(.orange)
                 }
                 .buttonStyle(.plain).help(issue)
                 .popover(isPresented: $showsIssue, arrowEdge: .bottom) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(issue).textSelection(.enabled)
                         if recorder.recoveryDirectory != nil {
-                            Button("打开录制片段") { recorder.revealRecovery() }
+                            Button(localized("打开录制片段", "Open Segments")) {
+                                recorder.revealRecovery()
+                            }
                         }
-                        Button("知道了") {
+                        Button(localized("知道了", "OK")) {
                             showsIssue = false
                             recorder.issue = nil
                         }
@@ -213,6 +263,16 @@ struct RecorderToolbar: View {
                     .frame(width: 4, height: 4)
                 if recorder.canStart {
                     RecordingTargetSummary(recorder: recorder)
+                    if recorder.preferences.stopAfterMinutes > 0 {
+                        Label(
+                            localized(
+                                "\(recorder.preferences.stopAfterMinutes) 分钟",
+                                "\(recorder.preferences.stopAfterMinutes) min"),
+                            systemImage: "timer"
+                        )
+                        .fixedSize()
+                        .help(localized("到时自动停止", "Stop automatically at the time limit"))
+                    }
                 } else {
                     Text(statusText).lineLimit(1)
                 }
@@ -221,13 +281,20 @@ struct RecorderToolbar: View {
             if recorder.phase == .choosing || recorder.phase == .choosingRegion
                 || recorder.phase == .countdown
             {
-                Button("取消") { recorder.cancelPreparation() }.buttonStyle(.plain)
+                Button(localized("取消", "Cancel")) { recorder.cancelPreparation() }.buttonStyle(
+                    .plain)
             } else if recorder.canStop {
                 if recorder.canPause {
-                    Button(recorder.phase == .paused ? "继续" : "暂停") {
+                    Button(
+                        recorder.phase == .paused
+                            ? localized("继续", "Resume") : localized("暂停", "Pause")
+                    ) {
                         Task { await recorder.togglePause() }
                     }
-                    .buttonStyle(.plain).help("\(shortcuts.label(for: .pause)) 暂停／继续")
+                    .buttonStyle(.plain).help(
+                        localized(
+                            "\(shortcuts.label(for: .pause)) 暂停／继续",
+                            "\(shortcuts.label(for: .pause)) Pause or resume"))
                 }
                 Text(
                     ByteCountFormatter.string(
@@ -235,7 +302,7 @@ struct RecorderToolbar: View {
                 )
                 .monospacedDigit()
             } else if recorder.canRetryExport {
-                Button("重试保存") { Task { await recorder.retryExport() } }
+                Button(localized("重试保存", "Retry Save")) { Task { await recorder.retryExport() } }
                     .buttonStyle(.plain).foregroundStyle(RecorderAppearance.selectionColor)
             } else if let progress = recorder.exportProgress {
                 ProgressView(value: progress).frame(width: 102).controlSize(.small)
@@ -248,20 +315,28 @@ struct RecorderToolbar: View {
 
     private var statusText: String {
         switch recorder.phase {
-        case .choosing: return "选择要共享的屏幕或窗口…"
-        case .choosingRegion: return "选择屏幕后拖动框选 · Esc 取消"
-        case .choosingDestination: return "选择保存文件夹…"
-        case .countdown: return "\(recorder.countdownRemaining) 秒后开始 · Esc 取消"
-        case .requestingMicrophone: return "等待麦克风授权…"
-        case .switchingMicrophone: return "正在切换麦克风…"
-        case .starting: return "正在启动…"
-        case .recording: return recorder.formattedDuration
-        case .pausing: return "正在暂停…"
-        case .paused: return "已暂停 · \(recorder.formattedDuration)"
+        case .choosing: return localized("选择要共享的屏幕或窗口…", "Choose a screen or window…")
+        case .choosingRegion:
+            return localized("选择屏幕后拖动框选 · Esc 取消", "Choose a display, then drag · Esc cancels")
+        case .choosingDestination: return localized("选择保存文件夹…", "Choose a save folder…")
+        case .countdown:
+            return localized(
+                "\(recorder.countdownRemaining) 秒后开始 · Esc 取消",
+                "Starting in \(recorder.countdownRemaining)s · Esc cancels")
+        case .requestingMicrophone: return localized("等待麦克风授权…", "Waiting for microphone access…")
+        case .switchingMicrophone: return localized("正在切换麦克风…", "Switching microphone…")
+        case .starting: return localized("正在启动…", "Starting…")
+        case .recording: return recorder.durationSummary
+        case .pausing: return localized("正在暂停…", "Pausing…")
+        case .paused:
+            return localized(
+                "已暂停 · \(recorder.durationSummary)", "Paused · \(recorder.durationSummary)")
         case .finishing: return recorder.savingStatus
-        case .stopFailed: return "停止失败，请重试"
+        case .stopFailed: return localized("停止失败，请重试", "Could not stop. Try again.")
         case .idle:
-            return recorder.lastRecording != nil ? "录制已保存" : "选择屏幕或窗口，开始录制"
+            return recorder.lastRecording != nil
+                ? localized("录制已保存", "Saved")
+                : localized("选择屏幕或窗口，开始录制", "Choose a screen or window to record")
         }
     }
 }

@@ -21,6 +21,8 @@ GitHub Actions runs the dimension checks and universal DMG packaging on a macOS 
 
 For installer changes, run `zsh scripts/build-dmg.sh`, mount the resulting DMG, and check the included app and Applications shortcut. Confirm the two executable architectures and the minimum macOS version. Launch a copy of the packaged app on the available hardware; cross-compilation alone does not verify Intel runtime behavior.
 
+Offline checks also exercise timer boundaries, language preferences, per-display crop memory, quality limits, native click configuration and real file renames in a temporary folder. The media runner tests export progress, retries into another folder and a 48 kHz stereo track with a silent middle segment.
+
 ## Interactive recording check
 
 Use a short recording with non-personal content. Confirm the selected source, start, stop, then play the resulting file.
@@ -39,7 +41,13 @@ Use a short recording with non-personal content. Confirm the selected source, st
 | Hidden toolbar | The menu bar shows the countdown and elapsed time, freezes on pause, resumes and stops the recording |
 | Microphone | Mute and restore during capture and while paused. Check the saved audio with and without system sound, and check the next recording retains the preferred input |
 | Global shortcuts | Swap actions, restart, check the keys from another app, reject duplicates and restore defaults |
-| Cancel selection | The app returns to a usable idle state |
+| Cancel selection | Cancelling a replacement keeps the old target. A new session proposes the last confirmed crop on that display |
+| Automatic hiding | After countdown the toolbar hides. After saving it returns without taking focus. A manually hidden toolbar stays hidden |
+| Auto-stop | Set one minute, pause for ten seconds and check the output runs about a minute. Repeat on a static screen |
+| Quality and clicks | Check actual dimensions in all three presets. Check click rings with the cursor shown and hidden |
+| Saved file | Preview, copy, rename and reveal one MP4. Confirm an occupied name is rejected |
+| Retry | After a failed export, change folders and retry. Check progress and the final MP4 |
+| Languages | Switch between Chinese and English. Verify shortcuts, crop controls, tooltips and menu bar labels |
 
 Long recordings, device changes, low disk space, and capture interruptions need separate manual checks when changes affect those paths.
 

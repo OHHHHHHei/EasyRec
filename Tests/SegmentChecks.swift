@@ -54,7 +54,7 @@ struct SegmentChecks {
         let single = try RecordingSegments(destination: root.appendingPathComponent("single.mp4"))
         let part = single.nextURL
         try FileManager.default.copyItem(at: first, to: part)
-        single.append(part, duration: 1, bytes: 100)
+        single.append(part, bytes: 100)
         let saved = try await single.save()
         precondition(FileManager.default.fileExists(atPath: saved.path))
         precondition(!FileManager.default.fileExists(atPath: single.directory.path))
@@ -64,7 +64,7 @@ struct SegmentChecks {
         try Data("existing recording".utf8).write(to: collision.destination)
         let retained = collision.nextURL
         try FileManager.default.copyItem(at: first, to: retained)
-        collision.append(retained, duration: 1, bytes: 100)
+        collision.append(retained, bytes: 100)
         do {
             _ = try await collision.save()
             fatalError("Existing destination was replaced")
@@ -90,7 +90,7 @@ struct SegmentChecks {
         for source in [tone, silent, restored] {
             let part = multi.nextURL
             try FileManager.default.copyItem(at: source, to: part)
-            multi.append(part, duration: 1, bytes: 100)
+            multi.append(part, bytes: 100)
         }
         try Data("occupied".utf8).write(to: multi.destination)
         do {

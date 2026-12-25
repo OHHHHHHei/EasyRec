@@ -11,6 +11,11 @@ extension RecorderPreferences {
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: Int32(framesPerSecond))
         configuration.queueDepth = 5
         configuration.showsCursor = showsCursor
+        if showMouseClicks {
+            // ScreenCaptureKit renders click rings only in BGRA, independently of the cursor.
+            configuration.pixelFormat = kCVPixelFormatType_32BGRA
+            configuration.showMouseClicks = true
+        }
         configuration.capturesAudio = systemAudio
         configuration.captureMicrophone = microphone && !muted
         if configuration.captureMicrophone && !microphoneDeviceID.isEmpty {

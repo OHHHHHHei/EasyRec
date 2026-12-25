@@ -10,26 +10,26 @@ struct RecordingActions: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Button("播放") { recorder.playRecording() }
-            Button("预览") { preview = true }
+            Button(localized("播放", "Play")) { recorder.playRecording() }
+            Button(localized("预览", "Preview")) { preview = true }
                 .popover(isPresented: $preview) { MoviePreview(url: url) }
-            Button(copied ? "已复制" : "复制") {
+            Button(copied ? localized("已复制", "Copied") : localized("复制", "Copy")) {
                 copied = recorder.copyRecording()
             }
-            .help("复制视频文件")
+            .help(localized("复制视频文件", "Copy Video File"))
             .task(id: copied) {
                 if copied {
                     try? await Task.sleep(for: .seconds(2))
                     copied = false
                 }
             }
-            Button("重命名") { renaming = true }
+            Button(localized("重命名", "Rename")) { renaming = true }
                 .popover(isPresented: $renaming) {
                     RenameRecording(
                         recorder: recorder, name: url.deletingPathExtension().lastPathComponent)
                 }
-            Button("文件") { recorder.revealRecording() }
-                .help("在 Finder 中显示")
+            Button(localized("文件", "Finder")) { recorder.revealRecording() }
+                .help(localized("在 Finder 中显示", "Show in Finder"))
         }
         .buttonStyle(.plain)
         .foregroundStyle(RecorderAppearance.selectionColor)
@@ -49,8 +49,8 @@ private struct MoviePreview: View {
             HStack {
                 Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button("播放") { NSWorkspace.shared.open(url) }
-                    .help("在默认播放器中打开").controlSize(.small)
+                Button(localized("播放", "Play")) { NSWorkspace.shared.open(url) }
+                    .help(localized("在默认播放器中打开", "Open in the default player")).controlSize(.small)
             }
         }
         .frame(width: 384).padding(12).presentationBackground(.white)
@@ -70,16 +70,16 @@ private struct RenameRecording: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("重命名视频").font(.headline)
+            Text(localized("重命名视频", "Rename Video")).font(.headline)
             HStack {
-                TextField("文件名", text: $name).onSubmit(save)
+                TextField(localized("文件名", "File name"), text: $name).onSubmit(save)
                 Text(".mp4").foregroundStyle(.secondary)
             }
             if let error { Text(error).foregroundStyle(.orange).font(.caption) }
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存", action: save).buttonStyle(.borderedProminent)
+                Button(localized("取消", "Cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(localized("保存", "Save"), action: save).buttonStyle(.borderedProminent)
             }
         }
         .padding(16).frame(width: 300).presentationBackground(.white)
