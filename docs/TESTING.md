@@ -26,13 +26,17 @@ Offline checks also exercise timer boundaries, language preferences, per-display
 
 The media runner also extends a one-second video to three seconds using MP4 edit metadata. It checks single and joined output durations with AVFoundation and ffprobe and decodes the static tail of 30 and 60 fps joins to check for black frames.
 
+The media checks trim between keyframes, verify both audio tracks and a silent interval, decode the retained frames, and check a selection wholly inside a static ending. They also export twice beside the same original.
+
 ## Background recording check
 
 Run `zsh scripts/test-capture.sh` in an interactive macOS session. This opt-in check captures a generated window belonging to the test process. The painted area is outside the displays, with a transparent margin behind the desktop to keep WindowServer delivering frames. No picker, keyboard events, microphone or system audio are used.
 
-The runner checks the cropped MP4, paused time, a static ending, available space, repeat recording and history across renames and relaunches. It then exits while paused and recovers the finished segment in a new process. Each run uses its own preferences and prints its output folder under `build/`. The script requires WindowServer and runs separately from the offline CI checks.
+The runner checks the cropped MP4, paused time, a static ending, available space, repeat recording, a 16:9 crop, a custom name, a trimmed copy and history across renames and relaunches. It then exits while paused and recovers the finished segment in a new process. Each run uses its own preferences and prints its output folder under `build/`. The script requires WindowServer and runs separately from the offline CI checks.
 
 ## Interactive recording check
+
+Set a custom prefix and disable the date. Record twice without renaming the first take and check that the second name ends in `-2.mp4`. In the region overlay, switch between each ratio, resize with a corner and Option-arrow keys, and return to Free. After recording, choose Preview → Trim, drag both handles, fine-tune with the steppers and play the selection. Cancel once, then export a copy and confirm both videos are in Recent Recordings.
 
 Use a short recording with non-personal content. Confirm the selected source, start, stop, then play the resulting file.
 

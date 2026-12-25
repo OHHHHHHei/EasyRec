@@ -2,8 +2,8 @@
 
 ## Unreleased
 
+- Trim the start and end of a recording to a new MP4. Lock region proportions and customize filename prefixes and dates.
 - Record the same target again, access ten recent videos from the menu bar and monitor both audio levels. Toggle an enabled microphone with a customizable Command-Shift-M shortcut.
-
 - Recover readable parts of interrupted recordings across restarts. Show free space in settings and warn when the recording volume has less than 1 GB available.
 
 ## 0.5.1 — 2026-12-25

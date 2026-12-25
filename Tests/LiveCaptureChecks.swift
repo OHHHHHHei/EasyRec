@@ -77,7 +77,7 @@ struct LiveCaptureChecks {
                 throw Failure("Recovery lost recorded time")
             }
             let history = recorder.recentRecordings
-            guard history.entries.count == 3, history.entries.first?.url == file else {
+            guard history.entries.count == 4, history.entries.first?.url == file else {
                 throw Failure("Missing saved or recovered files in history after restart")
             }
             history.clear()
@@ -128,9 +128,13 @@ struct LiveCaptureChecks {
         settings.countdownSeconds = 0
         settings.stopAfterMinutes = 0
         settings.autoHideToolbar = false
+        settings.naming = RecordingName(prefix: "Demo", dateStyle: .none)
         recorder.preferences = settings
-        recorder.selectTestWindow(window, crop: CGRect(x: 20, y: 10, width: 400, height: 240))
+        let crop = CaptureRegion.centered(
+            CGRect(x: 20, y: 10, width: 384, height: 240), aspect: .widescreen, in: pattern.bounds)
+        recorder.selectTestWindow(window, crop: crop)
         guard let size = recorder.targetPixelSize else { throw Failure("Missing crop size") }
+        guard size.width * 9 == size.height * 16 else { throw Failure("Expected 16:9") }
         let motion = Task { try await pattern.animate() }
         await recorder.start()
         try await wait(for: .recording)
@@ -157,6 +161,9 @@ struct LiveCaptureChecks {
         guard recorder.recoveries.isEmpty else { throw Failure("Saved session still pending") }
         try await checkMovie(size: size, seconds: recorder.duration)
         print("PASS: Cropped live capture, pause, resume and static ending")
+        guard recorder.lastRecording?.lastPathComponent == "Demo.mp4" else {
+            throw Failure("Custom filename was ignored")
+        }
         try recorder.renameRecording(to: "First take")
         guard let first = recorder.lastRecording, recorder.canRecordAgain,
             recorder.recentRecordings.entries.first?.url == first
@@ -174,6 +181,13 @@ struct LiveCaptureChecks {
             recorder.recentRecordings.entries.count == 2
         else { throw Failure("Repeat did not preserve both takes") }
         print("PASS: Same crop, two files, rename and recent recordings")
+        await recorder.trimRecording(first, from: 0.3, to: 3.2)
+        try await checkMovie(size: size, seconds: 2.9)
+        guard let copy = recorder.lastRecording, copy != first,
+            FileManager.default.fileExists(atPath: first.path),
+            recorder.recentRecordings.entries.first?.url == copy
+        else { throw Failure("Trim did not preserve the original and index the new copy") }
+        print("PASS: Custom filename, widescreen crop and trimmed copy")
     }
 
     static func checkMovie(size: CaptureGeometry, seconds: Double) async throws {
