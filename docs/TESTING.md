@@ -30,7 +30,7 @@ The media runner also extends a one-second video to three seconds using MP4 edit
 
 Run `zsh scripts/test-capture.sh` in an interactive macOS session. This opt-in check captures a generated window belonging to the test process. The painted area is outside the displays, with a transparent margin behind the desktop to keep WindowServer delivering frames. No picker, keyboard events, microphone or system audio are used.
 
-The runner verifies the cropped MP4, paused time, a static ending and available space. It then exits while paused and recovers the finished segment in a new process. Each run uses its own preferences and prints its output folder under `build/`. The script requires WindowServer and runs separately from the offline CI checks.
+The runner checks the cropped MP4, paused time, a static ending, available space, repeat recording and history across renames and relaunches. It then exits while paused and recovers the finished segment in a new process. Each run uses its own preferences and prints its output folder under `build/`. The script requires WindowServer and runs separately from the offline CI checks.
 
 ## Interactive recording check
 
@@ -45,7 +45,9 @@ Use a short recording with non-personal content. Confirm the selected source, st
 | Static ending | Record two seconds of motion and five seconds of stillness. Pause, resume, and repeat. Check for roughly 14 seconds of video with the correct picture held through the end. Repeat with a completely still second segment. |
 | Cursor disabled | The pointer is omitted from the recording |
 | Custom save folder | The file appears in the chosen folder; the setting survives a restart |
-| Repeated recording | A second recording starts after the first file finishes saving |
+| Repeated recording | Again reuses the same target and crop, saves a separate file, and allows a fresh selection after a closed window |
+| Recent recordings | Play, copy, reveal and remove an entry. Clear history and confirm the original files remain |
+| Audio levels | Confirm both levels change independently. Command-Shift-M toggles an enabled mic from another app. Check silence, pause and resume |
 | Region editing | Move and resize with the mouse and keyboard. Reopen a confirmed region, cancel an adjustment and check the previous size is retained |
 | Preview | Refresh a still, close it and record the same target. Compare the file dimensions and crop with the preview |
 | Hidden toolbar | The menu bar shows the countdown and elapsed time, freezes on pause, resumes and stops the recording |

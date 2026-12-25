@@ -13,6 +13,11 @@ final class RecorderModel: NSObject, ObservableObject {
     @Published private(set) var duration: TimeInterval = 0
     @Published private(set) var fileBytes = 0
     @Published private(set) var lastRecording: URL?
+    let recentRecordings = RecentRecordings()
+    @Published private(set) var systemMeter: RecordingAudioMeter?
+    @Published private(set) var micMeter: RecordingAudioMeter?
+    private var lastTarget:
+        (filter: SCContentFilter, region: CGRect?, pickerActive: Bool, name: String)?
     @Published private(set) var outputDirectory: URL
     @Published var issue: String?
     @Published var preferences = RecorderPreferences() {
@@ -65,6 +70,13 @@ final class RecorderModel: NSObject, ObservableObject {
     }
 
     var canStart: Bool { phase == .idle && filter != nil }
+    var canRecordAgain: Bool {
+        phase == .idle && filter == nil && lastTarget != nil && !canRetryExport
+    }
+    var recordAgainTitle: String {
+        guard let target = lastTarget else { return localized("再录", "Record Again") }
+        return localized("再次录制 · \(target.name)", "Record Again · \(target.name)")
+    }
     var canStop: Bool { phase == .recording || phase == .paused || phase == .stopFailed }
     var canPause: Bool { phase == .recording || phase == .paused }
     var canRetryExport: Bool { phase == .idle && failedExport != nil }
@@ -211,6 +223,26 @@ final class RecorderModel: NSObject, ObservableObject {
             outputDirectory.appendingPathComponent("\(name).mp4"))
     }
 
+    func recordAgain() async {
+        guard canRecordAgain, let target = lastTarget else { return }
+        if target.pickerActive { SCContentSharingPicker.shared.isActive = true }
+        filter = target.filter
+        region = target.region
+        await start()
+        if phase == .idle {
+            // A cancelled countdown leaves the previous file and its actions available.
+            // If macOS rejected the retained target, let the user choose a fresh one.
+            if lastTarget == nil, let issue {
+                self.issue =
+                    localized(
+                        "请重新选择录制目标。\n", "Choose the recording source again.\n") + issue
+            }
+            SCContentSharingPicker.shared.isActive = false
+            filter = nil
+            region = nil
+        }
+    }
+
     func toggleRecording() async {
         if phase == .countdown {
             cancelCountdown()
@@ -218,6 +250,8 @@ final class RecorderModel: NSObject, ObservableObject {
             await stop()
         } else if canStart {
             await start()
+        } else if canRecordAgain {
+            await recordAgain()
         } else if phase == .idle {
             RecorderWindowController.shared.show()
         }
@@ -277,6 +311,7 @@ final class RecorderModel: NSObject, ObservableObject {
             segments = try RecordingSegments(
                 destination: item.destination, framesPerSecond: item.framesPerSecond)
             recoveries = [item] + recoveries.filter { $0.id != item.id }
+            lastTarget = nil
             lastRecording = nil
             recoveryDirectory = nil
             failedExport = nil
@@ -324,6 +359,12 @@ final class RecorderModel: NSObject, ObservableObject {
                 filter: filter, configuration: configuration, delegate: self)
             // Attach before startCapture so the first captured frame reaches the file.
             try captureStream.addRecordingOutput(recordingOutput)
+            if configuration.capturesAudio {
+                systemMeter = RecordingAudioMeter.attach(to: captureStream, type: .audio)
+            }
+            if configuration.captureMicrophone {
+                micMeter = RecordingAudioMeter.attach(to: captureStream, type: .microphone)
+            }
             self.stream = captureStream
             startingStream = captureStream
             self.output = recordingOutput
@@ -399,6 +440,9 @@ final class RecorderModel: NSObject, ObservableObject {
     private func finishRecording() async {
         guard let segments else { return }
         await save(segments, to: segments.destination)
+        if interruption == nil, let filter {
+            lastTarget = (filter, region, SCContentSharingPicker.shared.isActive, targetName)
+        }
         clearSession()
         SCContentSharingPicker.shared.isActive = false
         filter = nil
@@ -449,7 +493,10 @@ final class RecorderModel: NSObject, ObservableObject {
         phase = .finishing
         issue = nil
         do {
-            lastRecording = try await segments.save(to: destination) { self.exportProgress = $0 }
+            let file = try await segments.save(to: destination) { self.exportProgress = $0 }
+            lastRecording = file
+            let seconds = try? await AVURLAsset(url: file).load(.duration).seconds
+            recentRecordings.add(file, duration: seconds)
             recoveries.removeAll { $0.destination == segments.destination }
             failedExport = nil
             recoveryDirectory = nil
@@ -483,26 +530,38 @@ final class RecorderModel: NSObject, ObservableObject {
 
     func renameRecording(to name: String) throws {
         guard let lastRecording else { return }
-        self.lastRecording = try RecordingFile.rename(lastRecording, to: name)
+        let renamed = try RecordingFile.rename(lastRecording, to: name)
+        self.lastRecording = renamed
+        recentRecordings.renamed(lastRecording, to: renamed)
+    }
+
+    private func existingRecording(_ file: URL?) -> URL? {
+        guard let file = file ?? lastRecording else { return nil }
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            recentRecordings.remove(file)
+            if lastRecording == file { lastRecording = nil }
+            issue = localized("找不到录制文件。", "Recording file not found.")
+            return nil
+        }
+        return file
     }
 
     @discardableResult
-    func copyRecording() -> Bool {
-        guard let lastRecording, FileManager.default.fileExists(atPath: lastRecording.path) else {
-            issue = localized("找不到录制文件。", "Recording file not found.")
-            return false
-        }
+    func copyRecording(_ file: URL? = nil) -> Bool {
+        guard let url = existingRecording(file) else { return false }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        return pasteboard.writeObjects([lastRecording as NSURL])
+        return pasteboard.writeObjects([url as NSURL])
     }
 
-    func revealRecording() {
-        if let lastRecording { NSWorkspace.shared.activateFileViewerSelecting([lastRecording]) }
+    func revealRecording(_ file: URL? = nil) {
+        guard let url = existingRecording(file) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    func playRecording() {
-        if let lastRecording { NSWorkspace.shared.open(lastRecording) }
+    func playRecording(_ file: URL? = nil) {
+        guard let url = existingRecording(file) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     private func clearCapture() {
@@ -510,6 +569,8 @@ final class RecorderModel: NSObject, ObservableObject {
         progressTask = nil
         output = nil
         stream = nil
+        systemMeter = nil
+        micMeter = nil
         segmentURL = nil
     }
 

@@ -76,11 +76,13 @@ The toolbar shows the output size in pixels. Click **Preview** for a still frame
 
 Enable the microphone before recording to mute or restore it from the toolbar or menu bar, even while paused. This keeps the system audio setting and the next recording's microphone preference intact. Switching during capture starts a new segment, which may briefly interrupt audio and video. EasyRec joins the segments into one MP4 when you stop.
 
-By default **Command-Shift-R** starts or stops recording and cancels a countdown, **Command-Shift-E** toggles the toolbar and **Command-Shift-P** pauses or resumes. Edit or reset these bindings under **Settings → General → Global Shortcuts** and click **Save**. If a combination is duplicated or unavailable, the previous bindings stay active.
+By default **Command-Shift-R** starts or stops recording and cancels a countdown, **Command-Shift-E** toggles the toolbar, **Command-Shift-P** pauses or resumes, and **Command-Shift-M** mutes or restores an enabled microphone. During recording, bars below System and Mic show the live input levels. Edit or reset these bindings under **Settings → General → Global Shortcuts** and click **Save**. If a combination is duplicated or unavailable, the previous bindings stay active.
 
 Microphone settings are also available by right-clicking the microphone tile. The level test starts only after you request it, never saves or plays audio, and stops when its popover closes. Microphone access is requested for recording or an explicit input test. macOS handles screen-sharing selection and any required permissions. Settings apply to the next recording.
 
 Choose **System**, **简体中文** or **English** under **General → Language**. System dialogs follow macOS.
+
+After saving, **Again** or the start shortcut records a new file using the previous target and crop in this session. If the window closed or access expired, select the source again. The menu bar’s **Recent Recordings** lists the last ten files with playback, copy and Finder actions. Clearing the list keeps the videos on disk.
 
 When joining segments, the toolbar and menu bar show export progress. If saving fails, choose **Retry Save** before quitting or starting another recording. You can change the save folder first. If you restart EasyRec, open **Unfinished Recordings** in the menu bar to recover readable parts to the current save folder. Forgetting an entry leaves the files on disk. An interrupted file that never finished writing may be unreadable. This list tracks sessions started with recovery support.
 
