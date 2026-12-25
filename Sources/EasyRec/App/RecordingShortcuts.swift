@@ -34,6 +34,7 @@ final class RecordingShortcuts: ObservableObject {
                         .id
                     {
                     case .record: await RecorderModel.shared.toggleRecording()
+                    case .mute: await RecorderModel.shared.toggleMicrophoneMute()
                     case .pause: await RecorderModel.shared.togglePause()
                     case .toolbar: RecorderWindowController.shared.toggle()
                     case nil: break

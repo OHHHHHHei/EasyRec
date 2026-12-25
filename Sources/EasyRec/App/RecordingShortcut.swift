@@ -3,12 +3,13 @@ import Foundation
 
 struct RecordingShortcut: Identifiable, Equatable {
     enum Action: String {
-        case record, toolbar, pause
+        case record, toolbar, pause, mute
 
         var title: String {
             switch self {
             case .record: return localized("开始／停止", "Start / Stop")
             case .toolbar: return localized("显示／隐藏", "Show / Hide")
+            case .mute: return localized("麦克风静音", "Mute / Unmute")
             case .pause: return localized("暂停／继续", "Pause / Resume")
             }
         }
@@ -55,17 +56,30 @@ struct RecordingShortcut: Identifiable, Equatable {
         RecordingShortcut(id: .record, key: "R"),
         RecordingShortcut(id: .toolbar, key: "E"),
         RecordingShortcut(id: .pause, key: "P"),
+        RecordingShortcut(id: .mute, key: "M"),
     ]
 
     static func load(from defaults: UserDefaults) -> [Self] {
         let saved = defaults.dictionary(forKey: "recordingShortcuts") as? [String: String] ?? [:]
-        return Self.defaults.map { fallback in
+        var result = Self.defaults.map { fallback in
             guard let label = saved[fallback.id.rawValue],
                 let modifiers = Modifiers(rawValue: String(label.dropLast())),
                 let key = keys.first(where: { $0 == label.suffix(1) })
             else { return fallback }
             return RecordingShortcut(id: fallback.id, modifiers: modifiers, key: key)
         }
+        // Existing installations may already use the new default for another action.
+        if let mute = result.firstIndex(where: { $0.id == .mute }) {
+            let taken = Set(result.filter { $0.id != .mute }.map(\.hotKeyID))
+            if taken.contains(result[mute].hotKeyID) {
+                result[mute].modifiers =
+                    Modifiers.allCases.first {
+                        !taken.contains(
+                            Self(id: .mute, modifiers: $0, key: result[mute].key).hotKeyID)
+                    } ?? .commandShift
+            }
+        }
+        return result
     }
 
     static func save(_ shortcuts: [Self], to defaults: UserDefaults) {

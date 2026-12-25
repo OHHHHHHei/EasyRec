@@ -63,6 +63,11 @@ struct RecorderToolbar: View {
                     recorder.preferences.systemAudio.toggle()
                 }
                 .disabled(!canConfigure)
+                .overlay(alignment: .bottom) {
+                    if recorder.phase == .recording, let meter = recorder.systemMeter {
+                        AudioLevelBar(meter: meter)
+                    }
+                }
                 .help(
                     recorder.preferences.systemAudio
                         ? localized("系统声音已开启，点击关闭", "System audio on. Click to turn off.")
@@ -156,7 +161,12 @@ struct RecorderToolbar: View {
             }
         }
         .disabled(!canConfigure && !recorder.canToggleMicrophone)
-        .help(help)
+        .overlay(alignment: .bottom) {
+            if recorder.phase == .recording, let meter = recorder.micMeter {
+                AudioLevelBar(meter: meter)
+            }
+        }
+        .help(recorder.canToggleMicrophone ? "\(shortcuts.label(for: .mute)) \(help)" : help)
         .accessibilityLabel(recorder.phase.isBusy ? help : localized("麦克风", "Mic"))
         .contextMenu {
             if canConfigure {
@@ -177,7 +187,10 @@ struct RecorderToolbar: View {
     }
 
     private var recordButton: some View {
-        Button {
+        let enabled =
+            recorder.canStart || recorder.canRecordAgain || recorder.canStop
+            || recorder.phase == .countdown
+        return Button {
             Task {
                 await recorder.toggleRecording()
             }
@@ -188,6 +201,8 @@ struct RecorderToolbar: View {
                     || recorder.phase == .requestingMicrophone
                 {
                     ProgressView().controlSize(.mini).scaleEffect(0.8)
+                } else if recorder.canRecordAgain {
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 12))
                 } else {
                     Image(systemName: recorder.canStop ? "stop.fill" : "record.circle.fill")
                         .font(.system(size: 13))
@@ -195,33 +210,39 @@ struct RecorderToolbar: View {
                 Text(
                     recorder.phase == .countdown
                         ? localized("取消", "Cancel")
-                        : recorder.phase == .stopFailed
-                            ? localized("重试", "Retry")
-                            : recorder.canStop ? localized("停止", "Stop") : localized("录制", "Record")
+                        : recorder.canRecordAgain
+                            ? localized("再录", "Again")
+                            : recorder.phase == .stopFailed
+                                ? localized("重试", "Retry")
+                                : recorder.canStop
+                                    ? localized("停止", "Stop") : localized("录制", "Record")
                 )
                 .font(.system(size: 12, weight: .semibold))
             }
             .frame(width: 76, height: 32).foregroundStyle(.white)
             .background(RecorderAppearance.recordColor, in: RoundedRectangle(cornerRadius: 9))
-            .opacity(
-                recorder.canStart || recorder.canStop || recorder.phase == .countdown ? 1 : 0.4)
+            .opacity(enabled ? 1 : 0.4)
         }
         .buttonStyle(.plain)
-        .disabled(!recorder.canStart && !recorder.canStop && recorder.phase != .countdown)
+        .disabled(!enabled)
         .accessibilityLabel(
             recorder.phase == .countdown
                 ? localized("取消倒计时", "Cancel Countdown")
-                : recorder.canStop
-                    ? localized("停止并保存", "Stop and Save") : localized("开始录制", "Start Recording")
+                : recorder.canRecordAgain
+                    ? recorder.recordAgainTitle
+                    : recorder.canStop
+                        ? localized("停止并保存", "Stop and Save") : localized("开始录制", "Start Recording")
         )
         .help(
             recorder.phase == .countdown
                 ? localized("取消倒计时", "Cancel Countdown")
-                : recorder.canStart || recorder.canStop
-                    ? localized(
-                        "\(shortcuts.label(for: .record)) 开始／停止录制",
-                        "\(shortcuts.label(for: .record)) Start or stop recording")
-                    : localized("先选择屏幕或窗口", "Choose a screen or window first"))
+                : recorder.canRecordAgain
+                    ? recorder.recordAgainTitle
+                    : recorder.canStart || recorder.canStop
+                        ? localized(
+                            "\(shortcuts.label(for: .record)) 开始／停止录制",
+                            "\(shortcuts.label(for: .record)) Start or stop recording")
+                        : localized("先选择屏幕或窗口", "Choose a screen or window first"))
     }
 
     private var statusLine: some View {
@@ -352,5 +373,26 @@ struct RecorderToolbar: View {
                 ? localized("录制已保存", "Saved")
                 : localized("选择屏幕或窗口，开始录制", "Choose a screen or window to record")
         }
+    }
+}
+
+private struct AudioLevelBar: View {
+    let meter: RecordingAudioMeter
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+            let level = meter.level()
+            Capsule()
+                .fill(RecorderAppearance.selectionColor.opacity(0.16))
+                .frame(width: 28, height: 3)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(level > 0.97 ? Color.orange : RecorderAppearance.selectionColor)
+                        .frame(width: 28 * level)
+                }
+                .accessibilityLabel(localized("音量", "Audio level"))
+                .accessibilityValue("\(Int(level * 100))%")
+        }
+        .padding(.bottom, 1)
+        .allowsHitTesting(false)
     }
 }

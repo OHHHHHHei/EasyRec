@@ -72,6 +72,12 @@ struct EasyRecApp: App {
             Button(localized("显示 EasyRec", "Show EasyRec")) {
                 RecorderWindowController.shared.show()
             }
+            if recorder.canRecordAgain {
+                Button(recorder.recordAgainTitle) {
+                    Task { await recorder.recordAgain() }
+                }
+            }
+            RecentRecordingsMenu(recorder: recorder, history: recorder.recentRecordings)
             if recorder.lastRecording != nil {
                 Button(localized("复制视频文件", "Copy Video File")) { recorder.copyRecording() }
                 Button(localized("播放上次录制", "Play Last Recording")) { recorder.playRecording() }

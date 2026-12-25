@@ -26,3 +26,6 @@ build/configuration-checks
 swiftc Sources/EasyRec/App/AppLanguage.swift Sources/EasyRec/Capture/RecordingFile.swift \
     Tests/RecordingFileChecks.swift -o build/recording-file-checks
 build/recording-file-checks
+swiftc Sources/EasyRec/Capture/RecentRecordings.swift Sources/EasyRec/Capture/RecordingAudioMeter.swift \
+    Tests/WorkflowChecks.swift -o build/workflow-checks
+build/workflow-checks
