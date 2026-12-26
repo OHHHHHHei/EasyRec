@@ -9,7 +9,7 @@
 
 录制整个屏幕、单个窗口或自选区域，独立开关系统音和麦克风。EasyRec 将视频保存为 H.264 编码的 MP4，录完可以直接裁剪并另存副本。
 
-**[下载 EasyRec 0.7.0 安装包](https://github.com/OHHHHHHei/EasyRec/releases/download/v0.7.0/EasyRec-0.7.0-universal.dmg)** · 支持 Apple 芯片和 Intel Mac，需 macOS 15 或更高版本。区域录制需 macOS 15.2 或更高版本。
+**[下载 EasyRec 0.7.1 安装包](https://github.com/OHHHHHHei/EasyRec/releases/download/v0.7.1/EasyRec-0.7.1-universal.dmg)** · 支持 Apple 芯片和 Intel Mac，需 macOS 15 或更高版本。区域录制需 macOS 15.2 或更高版本。
 
 如果已安装旧版，请先退出。打开 DMG，将 `EasyRec.app` 拖入「应用程序」，推出磁盘映像，再从「应用程序」启动 EasyRec。
 

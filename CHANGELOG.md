@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 — 2026-12-27
 
 - Keep the selected region and aspect lock when applying unchanged output dimensions, even at a lower quality setting.
 - Hold the last picture through a longer audio ending when saving a single take.

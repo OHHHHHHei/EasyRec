@@ -9,7 +9,7 @@
 
 Record a screen, window or region with system audio, a microphone or both. EasyRec saves an H.264 MP4 to your chosen folder and lets you trim a copy.
 
-**[Download EasyRec 0.7.0](https://github.com/OHHHHHHei/EasyRec/releases/download/v0.7.0/EasyRec-0.7.0-universal.dmg)** · Apple Silicon and Intel · macOS 15+ · Region capture requires macOS 15.2+.
+**[Download EasyRec 0.7.1](https://github.com/OHHHHHHei/EasyRec/releases/download/v0.7.1/EasyRec-0.7.1-universal.dmg)** · Apple Silicon and Intel · macOS 15+ · Region capture requires macOS 15.2+.
 
 Quit any running copy. Open the DMG, drag `EasyRec.app` into **Applications**, eject the disk image and launch EasyRec from Applications.
 
