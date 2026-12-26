@@ -1,9 +1,9 @@
 import ScreenCaptureKit
 
 extension RecorderPreferences {
-    func recordingConfiguration(size: CaptureGeometry, region: CGRect?, muted: Bool)
-        -> SCStreamConfiguration
-    {
+    func recordingConfiguration(
+        size: CaptureGeometry, region: CGRect?, muted: Bool, sessionDeviceID: String? = nil
+    ) -> SCStreamConfiguration {
         let configuration = SCStreamConfiguration()
         if let region { configuration.sourceRect = region }
         configuration.width = size.width
@@ -18,8 +18,9 @@ extension RecorderPreferences {
         }
         configuration.capturesAudio = systemAudio
         configuration.captureMicrophone = microphone && !muted
-        if configuration.captureMicrophone && !microphoneDeviceID.isEmpty {
-            configuration.microphoneCaptureDeviceID = microphoneDeviceID
+        let input = sessionDeviceID ?? microphoneDeviceID
+        if configuration.captureMicrophone && !input.isEmpty {
+            configuration.microphoneCaptureDeviceID = input
         }
         configuration.excludesCurrentProcessAudio = true
         configuration.sampleRate = 48_000

@@ -14,11 +14,17 @@ struct EasyRecApp: App {
                     localized("磁盘空间不足 · ", "Low disk space · ") + space.label,
                     systemImage: "exclamationmark.triangle.fill")
             }
+            if let notice = recorder.microphoneNotice {
+                Label(notice.detail, systemImage: "mic.slash")
+            }
             if recorder.phase == .countdown {
                 Button(localized("取消倒计时", "Cancel Countdown")) { recorder.cancelCountdown() }
             }
             if recorder.canStop {
                 Text(recorder.durationSummary)
+                if let estimate = recorder.recordingEstimate {
+                    Label(estimate.label, systemImage: "hourglass")
+                }
                 Button(
                     recorder.phase == .stopFailed
                         ? localized("重试停止", "Retry Stop") : localized("停止并保存", "Stop and Save")
@@ -97,8 +103,8 @@ struct EasyRecApp: App {
             case .recording, .paused, .switchingMicrophone:
                 let duration = recorder.formattedDuration
                 let time = duration.hasPrefix("00:") ? String(duration.dropFirst(3)) : duration
-                let symbol =
-                    recorder.space?.isLow == true ? "⚠︎" : (recorder.phase == .paused ? "⏸︎" : "●")
+                let warning = recorder.microphoneNotice != nil || recorder.space?.isLow == true
+                let symbol = warning ? "⚠︎" : (recorder.phase == .paused ? "⏸︎" : "●")
                 Text(verbatim: "\(symbol) \(time)")
                     .monospacedDigit()
                     .accessibilityLabel("EasyRec · \(recorder.phase.title) · \(duration)")

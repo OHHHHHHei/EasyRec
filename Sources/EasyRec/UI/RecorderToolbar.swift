@@ -166,8 +166,14 @@ struct RecorderToolbar: View {
                 AudioLevelBar(meter: meter)
             }
         }
-        .help(recorder.canToggleMicrophone ? "\(shortcuts.label(for: .mute)) \(help)" : help)
-        .accessibilityLabel(recorder.phase.isBusy ? help : localized("麦克风", "Mic"))
+        .help(
+            recorder.microphoneNotice?.detail
+                ?? (recorder.canToggleMicrophone ? "\(shortcuts.label(for: .mute)) \(help)" : help)
+        )
+        .accessibilityLabel(
+            recorder.microphoneNotice?.detail
+                ?? (recorder.phase.isBusy ? help : localized("麦克风", "Mic"))
+        )
         .contextMenu {
             if canConfigure {
                 Button(localized("麦克风设备与音量…", "Microphone and Input Level…")) {
@@ -302,6 +308,21 @@ struct RecorderToolbar: View {
                     Text(statusText).lineLimit(1)
                 }
             }
+            if let notice = recorder.microphoneNotice {
+                Label(notice.title, systemImage: "mic.slash")
+                    .foregroundStyle(.orange)
+                    .lineLimit(1).help(notice.detail)
+            } else if let estimate = recorder.recordingEstimate,
+                recorder.space?.isLow != true, recorder.issue == nil
+            {
+                Text(estimate.label)
+                    .lineLimit(1).layoutPriority(-1)
+                    .help(
+                        localized(
+                            "按已录大小、可用空间与定时停止估算，预留导出空间。",
+                            "Based on file growth, disk space and auto-stop, allowing room for export."
+                        ))
+            }
             Spacer(minLength: 4)
             if let space = recorder.space, space.isLow,
                 recorder.canStop || recorder.canStart
@@ -336,6 +357,7 @@ struct RecorderToolbar: View {
                         fromByteCount: Int64(recorder.fileBytes), countStyle: .file)
                 )
                 .monospacedDigit()
+                .help(recorder.recordingEstimate?.label ?? localized("已录大小", "Recorded size"))
             } else if recorder.canRetryExport {
                 Button(localized("重试保存", "Retry Save")) { Task { await recorder.retryExport() } }
                     .buttonStyle(.plain).foregroundStyle(RecorderAppearance.selectionColor)
