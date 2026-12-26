@@ -108,9 +108,10 @@ final class RecordingSegments {
                 preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw SegmentError.noVideo }
         var audioTracks: [AVMutableCompositionTrack] = []
+        var previousAudioCount = 0
         var cursor = CMTime.zero
         var holdsLastFrame = false
-        for (index, file) in files.enumerated() {
+        for (part, file) in files.enumerated() {
             let asset = AVURLAsset(url: file)
             guard let sourceVideo = try await asset.loadTracks(withMediaType: .video).first else {
                 throw SegmentError.noVideo
@@ -125,7 +126,7 @@ final class RecordingSegments {
             try video.insertTimeRange(range, of: sourceVideo, at: cursor)
             // The next segment pins each interior boundary. Pin the final boundary too,
             // otherwise the video compositor can stop at the last changed frame.
-            if index == files.count - 1,
+            if part == files.count - 1,
                 let frame = staticTail(in: sourceVideo, range: range, frame: frameDuration)
             {
                 holdsLastFrame = true
@@ -133,9 +134,8 @@ final class RecordingSegments {
                 video.removeTimeRange(CMTimeRange(start: at, duration: frame.duration))
                 try video.insertTimeRange(frame, of: sourceVideo, at: at)
             }
-            for (index, sourceAudio) in try await asset.loadTracks(withMediaType: .audio)
-                .enumerated()
-            {
+            let sources = try await asset.loadTracks(withMediaType: .audio)
+            for (index, sourceAudio) in sources.enumerated() {
                 if index == audioTracks.count {
                     guard
                         let track = composition.addMutableTrack(
@@ -144,14 +144,12 @@ final class RecordingSegments {
                     else { throw SegmentError.exportUnavailable }
                     audioTracks.append(track)
                 }
-                let audioRange = try await sourceAudio.load(.timeRange).intersection(range)
-                if !audioRange.isEmpty {
-                    // Keep the original audio offset; empty leading/trailing time stays silent.
-                    try audioTracks[index].insertTimeRange(
-                        audioRange, of: sourceAudio,
-                        at: cursor + audioRange.start - range.start)
-                }
+                try await AudioJoin.insert(
+                    sourceAudio, from: asset, video: range, into: audioTracks[index],
+                    at: cursor, adjacent: index < previousAudioCount,
+                    isLast: part == files.count - 1)
             }
+            previousAudioCount = sources.count
             cursor = cursor + range.duration
         }
         guard
@@ -173,11 +171,12 @@ final class RecordingSegments {
         // With a static tail, source timestamps can stop before the last composition edit.
         if holdsLastFrame {
             exporter.videoComposition = try await timedComposition(composition, frameDuration)
-            exporter.timeRange = CMTimeRange(start: .zero, duration: cursor)
         } else {
             exporter.videoComposition = try await AVVideoComposition.videoComposition(
                 withPropertiesOf: composition)
         }
+        // Pitch-preserving audio scaling can otherwise extend the export past the last frame.
+        exporter.timeRange = CMTimeRange(start: .zero, duration: cursor)
         try await export(exporter, to: destination, progress: progress)
     }
 

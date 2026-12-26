@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reduce brief audio dropouts at microphone changes and pause/resume joins. Keep muted intervals silent and preserve video timing.
+
 ## 0.6.0 — 2026-12-26
 
 - Trim the start and end of a recording to a new MP4. Lock region proportions and customize filename prefixes and dates.

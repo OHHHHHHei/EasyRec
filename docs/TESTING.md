@@ -24,6 +24,8 @@ For installer changes, run `zsh scripts/build-dmg.sh`, mount the resulting DMG, 
 
 Offline checks also exercise timer boundaries, language preferences, per-display crop memory, quality limits, native click configuration and real file renames in a temporary folder. The media runner tests export progress, retries into another folder and a 48 kHz stereo track with a silent middle segment.
 
+The restart fixture ends audio 10 ms before the video and starts the next tone with 25 ms of silence. The test decodes 5 ms windows at the joins and checks that a 180 ms pause survives. For a live check, use a generated window with a continuous test tone and a different frequency on a virtual microphone. Toggle mute, pause, resume and inspect the decoded audio near each cut. Check that system audio continues while the microphone tone disappears and returns.
+
 The media runner also extends a one-second video to three seconds using MP4 edit metadata. It checks single and joined output durations with AVFoundation and ffprobe and decodes the static tail of 30 and 60 fps joins to check for black frames.
 
 The media checks trim between keyframes, verify both audio tracks and a silent interval, decode the retained frames, and check a selection wholly inside a static ending. They also export twice beside the same original.

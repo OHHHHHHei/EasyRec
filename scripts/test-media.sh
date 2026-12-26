@@ -38,8 +38,16 @@ ffmpeg -v error -f lavfi -i color=c=blue:s=320x180:r=30:d=1 \
 ffmpeg -v error -i "$easyrec_fixture_dir/first.mp4" -map 0:v -map 0:a:0 -c copy "$easyrec_fixture_dir/system.mp4"
 ffmpeg -v error -i "$easyrec_fixture_dir/first.mp4" -map 0:v -map 0:a:0 -c:v copy -c:a aac -ar 48000 -ac 2 "$easyrec_fixture_dir/tone.mp4"
 ffmpeg -v error -i "$easyrec_fixture_dir/second.mp4" -map 0:v -map 0:a:0 -c:v copy -c:a aac -ar 48000 -ac 2 "$easyrec_fixture_dir/restored.mp4"
+# Match two capture restarts: a short audio tail, then AAC with 25 ms of
+# leading silence. A longer pause inside an audio track must stay silent.
+for delay in 0 25 180; do
+    ffmpeg -v error -i "$easyrec_fixture_dir/silent.mp4" \
+        -f lavfi -i "sine=frequency=1213:sample_rate=48000:duration=1" \
+        -map 0:v -map 1:a -c:v copy -af "adelay=${delay}:all=1,atrim=duration=0.99" \
+        -c:a aac -ac 2 "$easyrec_fixture_dir/restart-$delay.mp4"
+done
 swiftc Sources/EasyRec/App/AppLanguage.swift -parse-as-library Sources/EasyRec/Capture/RecordingSegments.swift \
-    Sources/EasyRec/Capture/RecordingRecovery.swift Tests/SegmentChecks.swift -o build/segment-checks
+    Sources/EasyRec/Capture/AudioJoin.swift Sources/EasyRec/Capture/RecordingRecovery.swift Tests/SegmentChecks.swift -o build/segment-checks
 build/segment-checks "$easyrec_fixture_dir"
 ffmpeg -v error -xerror -i "$easyrec_fixture_dir/joined.mp4" -map 0 -fps_mode passthrough -enc_time_base demux -f null -
 python3 - "$easyrec_fixture_dir" <<'PY'
@@ -64,6 +72,20 @@ for name, index in [("joined.mp4", 0), ("joined.mp4", 1), ("muted.mp4", 1), ("mi
     assert before > 500 and during < 50 and after > 500, (name, index, before, during, after)
 assert min(peaks("muted.mp4", 0)) > 500
 print("PASS: Muted tracks go silent and return while the other track stays audible")
+
+# Inspect 5 ms windows across both joins, not just the middle of each take.
+pcm = array.array("h")
+pcm.frombytes(subprocess.check_output([
+    "ffmpeg", "-v", "error", "-xerror", "-i", str(pathlib.Path(sys.argv[1]) / "restarts.mp4"),
+    "-map", "0:a:0", "-ar", "48000", "-ac", "1", "-f", "s16le", "-",
+]))
+for boundary in (48000, 96000):
+    for i in range(boundary - 4800, boundary + 4800, 240):
+        assert max(map(abs, pcm[i:i + 240])) > 250, ("Unexpected restart silence", i)
+assert max(map(abs, pcm[145000:150000])) < 50, "Intentional silence was removed"
+assert max(map(abs, pcm[160000:165000])) > 500
+assert abs(len(pcm) - 4 * 48000) < 2000, "Audio drifted from the four-second video"
+print("PASS: Short restart gaps close while longer silence and timeline length are preserved")
 
 for name, expected in [("saved-30-1.mp4", 3), ("saved-30-2.mp4", 6), ("saved-60-2.mp4", 6)]:
     path = pathlib.Path(sys.argv[1]) / name

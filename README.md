@@ -80,7 +80,7 @@ The toolbar shows the output size in pixels. Click **Preview** for a still frame
 
 ### Control the recording
 
-Enable the microphone before recording to mute or restore it from the toolbar or menu bar, even while paused. This keeps the system audio setting and the next recording's microphone preference intact. Switching during capture starts a new segment, which may briefly interrupt audio and video. EasyRec joins the segments into one MP4 when you stop.
+Enable the microphone before recording to mute or restore it from the toolbar or menu bar, even while paused. This keeps the system audio setting and the next recording's microphone preference intact. Switching during capture starts a new segment. When you stop, EasyRec joins the segments into one MP4 and smooths short audio gaps at the cuts. The recording cannot recover sound missed while the stream restarts.
 
 By default **Command-Shift-R** starts or stops recording and cancels a countdown, **Command-Shift-E** toggles the toolbar, **Command-Shift-P** pauses or resumes, and **Command-Shift-M** mutes or restores an enabled microphone. During recording, bars below System and Mic show the live input levels. Edit or reset these bindings under **Settings → General → Global Shortcuts** and click **Save**. If a combination is duplicated or unavailable, the previous bindings stay active.
 

@@ -61,6 +61,10 @@ struct SegmentChecks {
         try await RecordingSegments.concatenate(
             [first, systemOnly, second], to: root.appendingPathComponent("muted.mp4"))
 
+        let restarts = [0, 25, 25, 180].map { root.appendingPathComponent("restart-\($0).mp4") }
+        try await RecordingSegments.concatenate(
+            restarts, to: root.appendingPathComponent("restarts.mp4"))
+
         let tone = root.appendingPathComponent("tone.mp4")
         let restored = root.appendingPathComponent("restored.mp4")
         try await RecordingSegments.concatenate(
