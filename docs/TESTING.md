@@ -16,6 +16,8 @@ Shortcut checks use a separate defaults domain to exercise swaps and all 180 sup
 
 The capture check loads a saved preset and named region in a second process. It records a private test window with red marks just outside the requested crop. Inspect the edges of the resulting video for leaks. On a real display, check the optional outline across pause and stop, including an edge that meets the display boundary. Switch presets from the menu bar, save a custom one and check that deleting it keeps the selected device and output folder.
 
+After recording two videos, open Manage Recordings, search part of a filename, rename the older video and export a trimmed copy. Drag a thumbnail and the toolbar filmstrip to a receiving app. Move a file outside EasyRec and refresh. Confirm it is unavailable and removable. Clear the list and verify the videos remain on disk.
+
 Region checks cover reverse drags, movement, resizing, minimum size and clipping to screen-local bounds. Manually check region selection on Retina and secondary displays, including Escape cancellation. Region capture uses the system sharing picker followed by a crop overlay on the selected display, and requires macOS 15.2 or newer. In microphone settings, test the default and an external input, close the popover to stop metering, then disconnect the selected device: the app should ask for a new device rather than silently recording another input.
 
 The application build checks compilation and bundle packaging. Neither command proves that macOS permissions, recorded audio, or file playback work.

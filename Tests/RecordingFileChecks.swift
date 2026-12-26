@@ -19,6 +19,11 @@ struct RecordingFileChecks {
         }
         let target = try RecordingFile.rename(source, to: "  录制 1.MP4  ")
         precondition(target.lastPathComponent == "录制 1.mp4")
+        let drag = RecordingFile.dragItem(for: target)
+        precondition(drag.suggestedName == target.lastPathComponent)
+        precondition(drag.hasItemConformingToTypeIdentifier("public.file-url"))
+        precondition(drag.hasItemConformingToTypeIdentifier("public.mpeg-4"))
+        print("PASS: Drag offers both the MP4 and its file URL")
         let data = try Data(contentsOf: target)
         let other = try Data(contentsOf: existing)
         precondition(data == Data("test".utf8) && other == Data("keep".utf8))

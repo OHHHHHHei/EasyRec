@@ -6,6 +6,10 @@ struct RecentRecordingsMenu: View {
 
     var body: some View {
         Menu(localized("最近录制", "Recent Recordings")) {
+            Button(localized("管理录制…", "Manage Recordings…")) {
+                RecordingLibraryWindow.shared.show(recorder)
+            }
+            Divider()
             ForEach(history.entries) { entry in
                 let url = entry.url
                 Menu(title(for: entry)) {
@@ -29,19 +33,13 @@ struct RecentRecordingsMenu: View {
             Divider()
             Button(localized("清空记录（保留文件）", "Clear History (Keep Files)")) {
                 history.clear()
-            }
+            }.disabled(history.entries.isEmpty)
         }
-        .disabled(history.entries.isEmpty)
     }
 
     private func title(for entry: RecentRecordings.Entry) -> String {
         let name = entry.url.lastPathComponent
-        guard let duration = entry.duration else { return name }
-        let seconds = Int(duration)
-        let time =
-            seconds >= 3600
-            ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
-            : String(format: "%d:%02d", seconds / 60, seconds % 60)
+        guard let time = entry.timeLabel else { return name }
         return "\(name)  ·  \(time)"
     }
 }

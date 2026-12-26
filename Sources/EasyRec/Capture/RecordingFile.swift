@@ -14,6 +14,12 @@ enum RecordingFile {
         }
     }
 
+    static func dragItem(for url: URL) -> NSItemProvider {
+        let item = NSItemProvider(contentsOf: url) ?? NSItemProvider(object: url as NSURL)
+        item.suggestedName = url.lastPathComponent
+        return item
+    }
+
     static func rename(_ source: URL, to name: String) throws -> URL {
         var stem = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if stem.lowercased().hasSuffix(".mp4") { stem.removeLast(4) }

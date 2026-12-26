@@ -47,7 +47,8 @@ for delay in 0 25 180; do
         -c:a aac -ac 2 "$easyrec_fixture_dir/restart-$delay.mp4"
 done
 swiftc Sources/EasyRec/App/AppLanguage.swift -parse-as-library Sources/EasyRec/Capture/RecordingSegments.swift \
-    Sources/EasyRec/Capture/AudioJoin.swift Sources/EasyRec/Capture/RecordingRecovery.swift Tests/SegmentChecks.swift -o build/segment-checks
+    Sources/EasyRec/Capture/AudioJoin.swift Sources/EasyRec/Capture/RecordingRecovery.swift \
+    Sources/EasyRec/Capture/RecordingDetails.swift Tests/SegmentChecks.swift -o build/segment-checks
 build/segment-checks "$easyrec_fixture_dir"
 ffmpeg -v error -xerror -i "$easyrec_fixture_dir/joined.mp4" -map 0 -fps_mode passthrough -enc_time_base demux -f null -
 python3 - "$easyrec_fixture_dir" <<'PY'
