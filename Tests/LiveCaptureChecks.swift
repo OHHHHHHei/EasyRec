@@ -244,6 +244,24 @@ struct LiveCaptureChecks {
             abs(duration - seconds) < 0.35
         else { throw Failure("Expected silent cropped video lasting \(seconds)s") }
         let generator = AVAssetImageGenerator(asset: asset)
-        _ = try await generator.image(at: CMTime(seconds: duration - 0.2, preferredTimescale: 600))
+        let time = CMTime(seconds: duration - 0.2, preferredTimescale: 600)
+        let frame = try await generator.image(at: time)
+        try checkPattern(frame.image)
+    }
+
+    static func checkPattern(_ image: CGImage) throws {
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        // Both the blue background and white bar have a strong blue channel.
+        // A black frame or the red outline outside the crop does not.
+        for x in [0, image.width / 2, image.width - 1] {
+            for y in [0, image.height / 2, image.height - 1] {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                    color.blueComponent > 0.5
+                else {
+                    throw Failure(
+                        "Unexpected test pattern at (\(x), \(y)). Check crop and final frame.")
+                }
+            }
+        }
     }
 }

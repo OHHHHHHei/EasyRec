@@ -1,33 +1,44 @@
-# Releasing
+# Releasing EasyRec
 
-## Build an installer
+Run the commands from the repository root on a Mac with the [build toolchain](../README.md#build-and-contribute), FFmpeg and GitHub CLI. Use the same shell for all steps.
 
-On a Mac with the documented development toolchain:
+## Prepare the version
+
+On `main`, update `CFBundleShortVersionString` and increment `CFBundleVersion` in [Info.plist](../Resources/Info.plist). Move the changes into a dated section of [CHANGELOG.md](../CHANGELOG.md).
+
+```sh
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
+tag="v$version"
+dmg="dist/EasyRec-$version-universal.dmg"
+echo "https://github.com/OHHHHHHei/EasyRec/releases/download/$tag/${dmg##*/}"
+```
+
+Update the version and direct download link in [English](../README.md) and [Simplified Chinese](../README.zh-CN.md). The in-app update check expects a `vMAJOR.MINOR.PATCH` tag and the exact DMG filename above.
+
+## Build and test
 
 ```sh
 zsh scripts/test.sh
+zsh scripts/test-media.sh
 zsh scripts/build-dmg.sh
 ```
 
-The script builds arm64 and x86_64 executables, combines them into a universal app, and packages `dist/EasyRec-<version>-universal.dmg`. The version comes from `Resources/Info.plist`. The disk image contains the app, an Applications shortcut, installation instructions, and the MIT license.
+The build combines arm64 and x86_64 executables. Mount the DMG and confirm it contains EasyRec.app, an Applications shortcut, installation instructions and the MIT license. Copy the app out of the image and check the version, both architectures and the macOS 15 minimum. Run a short [recording check](TESTING.md#manual-checks) on available hardware. Report which architectures you actually ran.
 
-`build-app.sh --universal` builds each architecture in its own SwiftPM scratch directory to keep the products separate. The ordinary development command remains `zsh scripts/build-app.sh`.
+The staged app uses ad-hoc signing. It lacks a Developer ID signature and Apple notarization. Mention this in the download documentation and release notes, with [Apple's first-launch guidance](https://support.apple.com/102445).
 
-## Signing status
+## Publish and verify
 
-The current DMG script ad-hoc signs its staged application and checks that the bundle signature is valid. This is not a Developer ID signature or Apple notarization. The release notes and download documentation must state that limitation. See [Apple's guidance](https://support.apple.com/102445) for the first-launch behavior.
-
-A future notarized release requires a Developer ID Application certificate and access to Apple's notary service. The current script does not perform notarization.
-
-## Publish to GitHub
-
-Update the version, build number, changelog, and download links for each release. Build the DMG and check installation before publishing. Commit the release changes, create the matching `v<version>` tag, and push both.
-
-Write release notes that include the macOS requirement, supported architectures, installation steps, signing status, and relevant test limits. Publish the tagged version with GitHub CLI:
+Write `release-notes.md` with changes, system requirements, installation steps, signing status and test limits. Keep generated apps and installers out of Git.
 
 ```sh
-gh release create v0.7.0 dist/EasyRec-0.7.0-universal.dmg \
-    --verify-tag --title "EasyRec 0.7.0" --notes-file release-notes.md
+git add Resources/Info.plist CHANGELOG.md README.md README.zh-CN.md
+git commit -m "Release EasyRec $version"
+git tag -a "$tag" -m "EasyRec $version"
+git push --atomic origin main "$tag"
+gh release create "$tag" "$dmg" --verify-tag --latest \
+    --title "EasyRec $version" --notes-file release-notes.md
+gh release view "$tag" --json url,assets --jq '.url, (.assets[] | [.name, .state, .url])'
 ```
 
-After publication, confirm that the release asset is uploaded and the README download link points to it. Generated apps and installers stay out of Git.
+Confirm the asset is uploaded, both README links download it and **General → Check for Updates** reports the published version.
