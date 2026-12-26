@@ -7,6 +7,7 @@ swiftc Sources/EasyRec/App/AppLanguage.swift Sources/EasyRec/Capture/CaptureGeom
     Tests/CaptureGeometryChecks.swift -o build/capture-geometry-checks
 build/capture-geometry-checks
 swiftc Sources/EasyRec/App/AppLanguage.swift Sources/EasyRec/Capture/RecorderPreferences.swift \
+    Sources/EasyRec/Capture/RecordingPreset.swift Sources/EasyRec/UI/RecordingOutline.swift \
     Tests/PreferencesChecks.swift -o build/preferences-checks
 build/preferences-checks
 swiftc Sources/EasyRec/Capture/CaptureRegion.swift \

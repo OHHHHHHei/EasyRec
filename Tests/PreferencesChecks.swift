@@ -56,6 +56,10 @@ struct PreferencesChecks {
         settings.naming.dateStyle = .readable
         precondition(settings.naming.filename(at: when).count == 28)
         print("PASS: Safe custom prefixes and date style options")
+        precondition(!settings.showsRegionOutline)
+        settings.showsRegionOutline = true
+        checkPresets(settings, defaults)
+        checkOutline()
         settings.save(to: defaults)
         precondition(RecorderPreferences(defaults: defaults) == settings)
         defaults.set(1441, forKey: "stopAfterMinutes")
@@ -66,5 +70,53 @@ struct PreferencesChecks {
         precondition(restored.stopAfterMinutes == 0 && restored.quality == .high)
         precondition(restored.framesPerSecond == 30 && restored.countdownSeconds == 3)
         print("PASS: Preferences defaults, restart persistence, and supported options")
+    }
+
+    private static func checkPresets(_ initial: RecorderPreferences, _ defaults: UserDefaults) {
+        var current = initial
+        let profiles = RecordingPreset.builtIns.map(\.options)
+        precondition(profiles.count == 3)
+        current.preset = profiles[0]
+        precondition(current.microphone && current.systemAudio && current.autoHideToolbar)
+        precondition(current.quality == .standard && current.countdownSeconds == 0)
+        current.preset = profiles[1]
+        precondition(current.showMouseClicks && current.countdownSeconds == 3)
+        current.preset = profiles[2]
+        precondition(
+            !current.microphone && current.quality == .high && current.framesPerSecond == 60)
+        precondition(
+            current.showsRegionOutline && current.microphoneDeviceID == initial.microphoneDeviceID)
+        precondition(current.language == initial.language && current.naming == initial.naming)
+        var presets = SavedPresets(defaults: defaults)
+        presets.save(initial.preset, as: "  Demo ")
+        presets.save(current.preset, as: "Test")
+        presets.save(current.preset, as: "demo")
+        presets.save(current.preset, as: "   ")
+        precondition(presets.items.count == 2)
+        presets = SavedPresets(defaults: defaults)
+        precondition(presets.named("Demo")?.options == current.preset)
+        presets.remove(presets.named("test")!)
+        precondition(SavedPresets(defaults: defaults).items.count == 1)
+        current.preset = initial.preset
+        precondition(current == initial)
+        print(
+            "PASS: Three profiles and persisted custom presets, including replacement and removal")
+    }
+
+    private static func checkOutline() {
+        let screen = CGRect(x: -1920, y: 140, width: 1920, height: 1080)
+        let crop = CGRect(x: 70.5, y: 100.5, width: 960, height: 540)
+        let captured = CGRect(x: -1849.5, y: 579.5, width: 960, height: 540)
+        let edges = OutlineGeometry.edges(of: crop, on: screen)
+        precondition(
+            edges.count == 4
+                && edges.allSatisfy {
+                    screen.contains($0) && !$0.intersects(captured)
+                })
+        let pinned = CGRect(x: 0, y: 0, width: 1280, height: 720)
+        precondition(OutlineGeometry.edges(of: pinned, on: screen).count == 2)
+        precondition(
+            OutlineGeometry.edges(of: CGRect(origin: .zero, size: screen.size), on: screen).isEmpty)
+        print("PASS: Region outline stays outside the crop on offset displays and at screen edges")
     }
 }
