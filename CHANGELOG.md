@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 — 2026-12-26
 
 - Choose a recording preset or save your own, enter exact output dimensions, keep named regions per display and show an optional outline outside the crop.
 - Browse and search the last ten recordings. Preview, trim, rename or drag a video to another app.

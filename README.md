@@ -26,7 +26,7 @@ Recordings stay on your Mac. The app has no account service, analytics, or uploa
 
 ## Download and install
 
-**[Download EasyRec 0.6.1](https://github.com/OHHHHHHei/EasyRec/releases/download/v0.6.1/EasyRec-0.6.1-universal.dmg)** — macOS 15+, Apple Silicon and Intel.
+**[Download EasyRec 0.7.0](https://github.com/OHHHHHHei/EasyRec/releases/download/v0.7.0/EasyRec-0.7.0-universal.dmg)** — macOS 15+, Apple Silicon and Intel.
 
 Open the DMG, drag `EasyRec.app` into **Applications**, then launch it from Applications. You can eject the disk image afterward.
 
@@ -117,7 +117,7 @@ The standalone checks cover capture dimensions, crop editing, shortcut persisten
 - [Changelog](CHANGELOG.md)
 - [Icon assets](Resources/README.md)
 
-EasyRec is in early development. Camera overlays, editing and automatic zoom are not available yet. Pausing stops capture and closes the current segment; resuming creates another. Stop joins them locally. On export failure, source recordings remain in a `.segments` directory beside the destination, with a button to open it.
+EasyRec supports trimming the beginning and end of a recording. Camera overlays, timeline editing and automatic zoom are still unavailable. Pausing closes the current segment and resuming creates another. When you stop, EasyRec joins them locally. Joining audio tracks needs temporary disk space in the destination folder. EasyRec removes the temporary audio files when export finishes or fails. If export fails, the original segments remain in a `.segments` folder beside the destination.
 
 ## License
 

@@ -27,7 +27,7 @@ EasyRec 是一个轻巧的 macOS 录屏工具。选好屏幕或窗口，打开�
 
 ## 下载安装
 
-**[下载 EasyRec 0.6.1 安装包](https://github.com/OHHHHHHei/EasyRec/releases/download/v0.6.1/EasyRec-0.6.1-universal.dmg)**，适用于 macOS 15 及以上的 Apple 芯片和 Intel Mac。
+**[下载 EasyRec 0.7.0 安装包](https://github.com/OHHHHHHei/EasyRec/releases/download/v0.7.0/EasyRec-0.7.0-universal.dmg)**，适用于 macOS 15 及以上的 Apple 芯片和 Intel Mac。
 
 打开 DMG，将 `EasyRec.app` 拖入 **Applications（应用程序）**，再从应用程序中启动。安装后可推出磁盘映像。
 
@@ -117,7 +117,7 @@ zsh scripts/build-app.sh
 - [更新记录](CHANGELOG.md)
 - [图标资源](Resources/README.md)
 
-项目处于早期开发阶段，暂不支持相机浮窗、剪辑或自动缩放。暂停会关闭当前采集，继续时创建新片段；停止后在本地拼接。若导出失败，原始片段会保留在保存目录内的 `.segments` 文件夹，并提供打开入口。
+EasyRec 支持裁剪录屏的开头和结尾，暂不支持相机浮窗、时间线剪辑或自动缩放。暂停时会结束当前片段，继续时创建新片段，停止后在本地拼接。合并音轨需要在保存目录中临时占用额外空间。导出完成或失败后，EasyRec 会清理临时音频文件。若导出失败，原始片段会保留在保存目录内的 `.segments` 文件夹。
 
 ## 许可证
 
