@@ -77,6 +77,24 @@ struct SegmentChecks {
                 restarts, to: root.appendingPathComponent("restarts-\(index).mp4"))
         }
         let ending = root.appendingPathComponent("ending.mp4")
+        // Retry a single take whose microphone outlasts the last picture.
+        let tail = try RecordingSegments(
+            destination: root.appendingPathComponent("ending-single.mp4"), framesPerSecond: 60)
+        let sourcePart = tail.nextURL
+        try FileManager.default.copyItem(at: ending, to: sourcePart)
+        tail.append(sourcePart, bytes: 100)
+        do {
+            _ = try await tail.save(to: ending)
+            fatalError("Single-take export replaced its occupied destination")
+        } catch {
+            precondition(FileManager.default.fileExists(atPath: sourcePart.path))
+        }
+        let singleTail = AVURLAsset(url: try await tail.save())
+        for track in try await singleTail.load(.tracks) {
+            let range = try await track.load(.timeRange)
+            precondition(abs(range.end.seconds - 1.25) < 1.0 / 60, "Incorrect single-take duration")
+        }
+        precondition(!FileManager.default.fileExists(atPath: tail.directory.path))
         let slow = root.appendingPathComponent("slow.mp4")
         try await RecordingSegments.concatenate(
             [ending, ending, slow], to: root.appendingPathComponent("ending-joined.mp4"))

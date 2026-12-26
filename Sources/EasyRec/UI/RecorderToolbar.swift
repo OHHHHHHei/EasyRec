@@ -283,8 +283,8 @@ struct RecorderToolbar: View {
                     .lineLimit(1).layoutPriority(-1)
                     .help(
                         localized(
-                            "按已录大小、可用空间与定时停止估算，预留导出空间。",
-                            "Based on file growth, disk space and auto-stop, allowing room for export."
+                            "根据录制速度、剩余空间和定时停止估算，已预留成片和临时音频空间。",
+                            "Based on file growth, free space and auto-stop. Allows for export and temporary audio."
                         ))
             }
             Spacer(minLength: 4)

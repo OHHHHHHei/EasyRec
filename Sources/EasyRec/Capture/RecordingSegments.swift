@@ -52,24 +52,8 @@ final class RecordingSegments {
     ) async throws -> URL {
         guard !files.isEmpty else { throw SegmentError.noVideo }
         let destination = newDestination ?? self.destination
-        if files.count == 1 {
-            let asset = AVURLAsset(url: files[0])
-            guard let video = try await asset.loadTracks(withMediaType: .video).first else {
-                throw SegmentError.noVideo
-            }
-            let range = try await video.load(.timeRange)
-            if Self.staticTail(in: video, range: range, frame: frameDuration) != nil {
-                // Remux the edit duration into the samples without re-encoding the recording.
-                guard
-                    let exporter = AVAssetExportSession(
-                        asset: asset, presetName: AVAssetExportPresetPassthrough)
-                else { throw SegmentError.exportUnavailable }
-                try await Self.export(exporter, to: destination, progress: progress)
-                try? FileManager.default.removeItem(at: files[0])
-            } else {
-                try FileManager.default.moveItem(at: files[0], to: destination)
-            }
-        } else {
+        let saved = try await saveWithoutReencoding(to: destination, progress: progress)
+        if !saved {
             try await Self.concatenate(
                 files, to: destination, frameDuration: frameDuration, progress: progress)
             for file in files { try? FileManager.default.removeItem(at: file) }
@@ -77,6 +61,35 @@ final class RecordingSegments {
         // A retry can save into the recovery folder itself. Only remove it if empty.
         _ = rmdir(directory.path)
         return destination
+    }
+
+    private func saveWithoutReencoding(to destination: URL, progress: @escaping (Double) -> Void)
+        async throws -> Bool
+    {
+        guard files.count == 1 else { return false }
+        let file = files[0]
+        let asset = AVURLAsset(url: file)
+        guard let video = try await asset.loadTracks(withMediaType: .video).first else {
+            throw SegmentError.noVideo
+        }
+        let range = try await video.load(.timeRange)
+        // The compositor can hold the final picture when audio continues beyond it.
+        for audio in try await asset.loadTracks(withMediaType: .audio) {
+            let end = try await audio.load(.timeRange).end
+            if end - range.end > frameDuration { return false }
+        }
+        if Self.staticTail(in: video, range: range, frame: frameDuration) != nil {
+            // Remux the edit duration into the samples without re-encoding the recording.
+            guard
+                let exporter = AVAssetExportSession(
+                    asset: asset, presetName: AVAssetExportPresetPassthrough)
+            else { throw SegmentError.exportUnavailable }
+            try await Self.export(exporter, to: destination, progress: progress)
+            try? FileManager.default.removeItem(at: file)
+        } else {
+            try FileManager.default.moveItem(at: file, to: destination)
+        }
+        return true
     }
 
     // ScreenCaptureKit can hold the last frame using only the MP4 edit list.
