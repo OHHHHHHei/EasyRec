@@ -9,7 +9,22 @@ import ScreenCaptureKit
 final class RecorderModel: NSObject, ObservableObject {
     static let shared = RecorderModel()
 
-    @Published private(set) var phase = RecordingPhase.idle
+    @Published private(set) var phase = RecordingPhase.idle {
+        didSet {
+            switch phase {
+            case .recording, .paused:
+                if #available(macOS 15.2, *), preferences.showsRegionOutline, let region,
+                    let screen = filter?.selectedScreen
+                {
+                    outline.show(region: region, on: screen, paused: phase == .paused)
+                }
+            case .idle, .finishing: outline.hide()
+            default: break
+            }
+        }
+    }
+    private let outline = RecordingOutline()
+    @Published var savedPresets = SavedPresets()
     @Published private(set) var duration: TimeInterval = 0
     @Published private(set) var fileBytes = 0
     @Published private(set) var lastRecording: URL?
@@ -148,7 +163,10 @@ final class RecorderModel: NSObject, ObservableObject {
         }.map { CFUUIDCreateString(nil, $0) as String }
         let proposed = initial ?? rememberedRegions.region(for: displayKey, in: screen.frame.size)
         RecorderWindowController.shared.hide()
-        regionSelector.present(on: screen, initial: proposed) { [weak self] rect in
+        regionSelector.present(
+            on: screen, initial: proposed, display: displayKey,
+            scale: Double(filter.pointPixelScale), maxEdge: preferences.quality.rawValue
+        ) { [weak self] rect in
             guard let self else { return }
             self.filter = filter
             region = rect

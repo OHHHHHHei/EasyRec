@@ -74,6 +74,32 @@ struct RegionChecks {
         }
         print("PASS: Four locked aspect ratios, centered crop and eight resize handles")
 
+        let retina = RegionSizing(bounds: bounds, scale: 2, maxEdge: 1920)
+        let fullHD = CaptureGeometry(width: 1920, height: 1080)
+        let centered = retina.region(fullHD, around: .zero)!
+        precondition(centered == CGRect(x: 240, y: 180, width: 960, height: 540))
+        precondition(retina.output(for: centered) == fullHD)
+        precondition(retina.region(fullHD, around: clipped)?.minY == 360)
+        precondition(retina.region(fullHD, around: forward)?.minX == 0)
+        precondition(retina.maximum == CaptureGeometry(width: 1920, height: 1800))
+        for invalid in [(1919, 1080), (1920, 1079), (1922, 1080), (1280, 1802), (30, 32)] {
+            let size = CaptureGeometry(width: invalid.0, height: invalid.1)
+            precondition(retina.region(size, around: forward) == nil)
+        }
+        let compact = RegionSizing(bounds: bounds, scale: 2, maxEdge: 1280)
+        precondition(compact.region(fullHD, around: .zero) == nil)
+        precondition(compact.output(for: centered) == CaptureGeometry(width: 1280, height: 720))
+        let standard = RegionSizing(bounds: bounds, scale: 1, maxEdge: 3840)
+        precondition(!standard.presets.contains(fullHD) && retina.presets.contains(fullHD))
+        let fractional = RegionSizing(bounds: bounds, scale: Double(Float(1.2)), maxEdge: 1920)
+        for sizing in [retina, compact, standard, fractional] {
+            for pixels in sizing.presets {
+                let rect = sizing.region(pixels, around: clipped)!
+                precondition(bounds.contains(rect) && sizing.output(for: rect) == pixels)
+            }
+        }
+        print("PASS: Precise output pixels, center retention, Retina, display and quality limits")
+
         let name = "EasyRec.RegionTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
@@ -87,6 +113,11 @@ struct RegionChecks {
         precondition(memory.region(for: "B", in: CGSize(width: 800, height: 600)) == nil)
         memory.save(nudged, for: "A")
         precondition(memory.region(for: "A", in: bounds.size) == nudged)
+        var favorites = SavedRegions(display: "A", defaults: defaults)
+        favorites.save(forward, as: " Demo ")
+        favorites.save(moved, as: "demo")
+        favorites.save(moved, as: "  ")
+        favorites.save(centered, as: "教程")
         memory.enabled = false
         memory = RememberedRegions(defaults: defaults)
         precondition(!memory.enabled)
@@ -95,5 +126,13 @@ struct RegionChecks {
         precondition(memory.region(for: "A", in: bounds.size) == nil)
         precondition(memory.region(for: "B", in: bounds.size) == nil)
         print("PASS: Per-display region memory, changed bounds, disabling and clearing")
+
+        favorites = SavedRegions(display: "A", defaults: defaults)
+        precondition(favorites.items.map(\.name) == ["教程", "Demo"])
+        precondition(favorites.items.map(\.rect) == [centered, forward])
+        precondition(SavedRegions(display: "B", defaults: defaults).items.isEmpty)
+        favorites.remove(favorites.items[0])
+        precondition(SavedRegions(display: "A", defaults: defaults).items.map(\.rect) == [forward])
+        print("PASS: Named regions persist per display independently of automatic memory")
     }
 }

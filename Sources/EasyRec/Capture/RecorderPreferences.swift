@@ -31,7 +31,7 @@ struct RecordingName: Equatable {
 }
 
 struct RecorderPreferences: Equatable {
-    enum Quality: Int, CaseIterable {
+    enum Quality: Int, CaseIterable, Codable {
         case high = 3840
         case standard = 1920
         case compact = 1280
@@ -52,6 +52,7 @@ struct RecorderPreferences: Equatable {
     var microphone = false
     var showsCursor = true
     var showMouseClicks = false
+    var showsRegionOutline = false
     var framesPerSecond = 30
     var countdownSeconds = 3
     var microphoneDeviceID = ""
@@ -70,6 +71,7 @@ struct RecorderPreferences: Equatable {
         systemAudio = defaults.object(forKey: "systemAudio") as? Bool ?? true
         microphone = defaults.bool(forKey: "microphone")
         showsCursor = defaults.object(forKey: "showsCursor") as? Bool ?? true
+        showsRegionOutline = defaults.bool(forKey: "showsRegionOutline")
         showMouseClicks = defaults.bool(forKey: "showMouseClicks")
         framesPerSecond = defaults.integer(forKey: "framesPerSecond") == 60 ? 60 : 30
         let delay = defaults.object(forKey: "countdownSeconds") as? Int ?? 3
@@ -87,6 +89,7 @@ struct RecorderPreferences: Equatable {
         defaults.set(systemAudio, forKey: "systemAudio")
         defaults.set(microphone, forKey: "microphone")
         defaults.set(showsCursor, forKey: "showsCursor")
+        defaults.set(showsRegionOutline, forKey: "showsRegionOutline")
         defaults.set(showMouseClicks, forKey: "showMouseClicks")
         defaults.set(framesPerSecond, forKey: "framesPerSecond")
         defaults.set(countdownSeconds, forKey: "countdownSeconds")

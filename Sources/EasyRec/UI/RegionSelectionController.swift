@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 @MainActor
 final class RegionSelectionController {
@@ -7,7 +8,8 @@ final class RegionSelectionController {
     private var cancellation: (() -> Void)?
 
     func present(
-        on screen: NSScreen, initial: CGRect?, onSelect: @escaping (CGRect) -> Void,
+        on screen: NSScreen, initial: CGRect?, display: String?, scale: Double, maxEdge: Int,
+        onSelect: @escaping (CGRect) -> Void,
         onCancel: @escaping () -> Void
     ) {
         completion = onSelect
@@ -24,7 +26,8 @@ final class RegionSelectionController {
         window.hidesOnDeactivate = false
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.isReleasedWhenClosed = false
-        let view = RegionSelectionView(screen: screen, initial: initial)
+        let view = RegionSelectionView(
+            screen: screen, initial: initial, display: display, scale: scale, maxEdge: maxEdge)
         view.onSelect = { [weak self] rect in
             guard let self else { return }
             let callback = completion
@@ -72,7 +75,10 @@ private final class RegionSelectionView: NSView {
     private var drag: (action: Action, start: CGPoint, original: CGRect)?
     private var selection = CGRect.zero
     private let bar = NSStackView()
-    private let sizeLabel = NSTextField(labelWithString: "")
+    private let sizeButton = NSButton()
+    private let display: String?
+    private let sizing: RegionSizing
+    private var tools: NSHostingView<RegionTools>?
     private let safeArea: CGRect
     private let ratioPicker = NSSegmentedControl(
         labels: RegionAspect.allCases.map {
@@ -83,14 +89,17 @@ private final class RegionSelectionView: NSView {
     private var aspect = RegionAspect.free
     private var ratioSource: CGRect?
 
-    init(screen: NSScreen, initial: CGRect?) {
+    init(screen: NSScreen, initial: CGRect?, display: String?, scale: Double, maxEdge: Int) {
+        self.display = display
+        let bounds = CGRect(origin: .zero, size: screen.frame.size)
+        sizing = RegionSizing(bounds: bounds, scale: scale, maxEdge: maxEdge)
         // Keep the controls out of the menu bar, notch and Dock.
         let visible = screen.visibleFrame
         safeArea = CGRect(
             x: visible.minX - screen.frame.minX, y: screen.frame.maxY - visible.maxY,
             width: visible.width, height: visible.height
         ).insetBy(dx: 12, dy: 12)
-        super.init(frame: NSRect(origin: .zero, size: screen.frame.size))
+        super.init(frame: bounds)
         bar.orientation = .horizontal
         bar.alignment = .centerY
         bar.spacing = 8
@@ -99,8 +108,20 @@ private final class RegionSelectionView: NSView {
         bar.wantsLayer = true
         bar.layer?.backgroundColor = NSColor.white.cgColor
         bar.layer?.cornerRadius = 12
-        sizeLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        bar.addArrangedSubview(sizeLabel)
+        sizeButton.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        sizeButton.bezelStyle = .rounded
+        sizeButton.toolTip = localized("设置输出像素尺寸", "Set output size in pixels")
+        sizeButton.target = self
+        sizeButton.action = #selector(showSize)
+        bar.addArrangedSubview(sizeButton)
+        let favorites = NSButton(
+            title: localized("常用", "Saved"), target: self, action: #selector(showSaved))
+        favorites.image = NSImage(systemSymbolName: "bookmark", accessibilityDescription: nil)
+        favorites.imagePosition = .imageLeading
+        favorites.bezelStyle = .rounded
+        favorites.toolTip = localized("常用选区", "Saved Regions")
+        favorites.isEnabled = display != nil
+        bar.addArrangedSubview(favorites)
         ratioPicker.selectedSegment = 0
         ratioPicker.controlSize = .small
         ratioPicker.toolTip = localized("选区比例", "Aspect Ratio")
@@ -169,9 +190,11 @@ private final class RegionSelectionView: NSView {
             }
         }
         if !bar.isHidden { addCursorRect(bar.frame, cursor: .arrow) }
+        if let tools { addCursorRect(tools.frame, cursor: .arrow) }
     }
 
     override func mouseDown(with event: NSEvent) {
+        if tools != nil { return closeTools(nil) }
         window?.makeKey()
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
@@ -217,6 +240,43 @@ private final class RegionSelectionView: NSView {
         updateControls()
     }
 
+    @objc private func showSize() { showTools(.size) }
+    @objc private func showSaved() { showTools(.saved) }
+
+    private func showTools(_ page: RegionTools.Page) {
+        let view = RegionTools(
+            page: page, sizing: sizing, selection: selection,
+            saved: display.map { SavedRegions(display: $0) }
+        ) { [weak self] rect in self?.closeTools(rect) }
+        let panel = NSHostingView(rootView: view)
+        tools = panel
+        panel.appearance = NSAppearance(named: .aqua)
+        let size = panel.fittingSize
+        panel.frame = CGRect(
+            x: min(max(bar.frame.midX - size.width / 2, safeArea.minX), safeArea.maxX - size.width),
+            y: min(bar.frame.minY, safeArea.maxY - size.height),
+            width: size.width, height: size.height)
+        // Return belongs to the text field until the editor is dismissed.
+        confirm.keyEquivalent = ""
+        bar.isHidden = true
+        addSubview(panel)
+        window?.invalidateCursorRects(for: self)
+    }
+
+    private func closeTools(_ rect: CGRect?) {
+        tools?.removeFromSuperview()
+        tools = nil
+        confirm.keyEquivalent = "\r"
+        if let rect {
+            selection = rect
+            ratioSource = nil
+            aspect = .free
+            ratioPicker.selectedSegment = 0
+        }
+        window?.makeFirstResponder(self)
+        updateControls()
+    }
+
     @objc private func changeAspect() {
         aspect = RegionAspect.allCases[ratioPicker.selectedSegment]
         // Switching between presets should not keep shrinking the original box.
@@ -242,6 +302,10 @@ private final class RegionSelectionView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        if tools != nil {
+            if event.keyCode == 53 { closeTools(nil) }
+            return
+        }
         if event.keyCode == 53 { return cancelSelection() }
         guard drag == nil else { return }
         if selection.isEmpty {
@@ -276,21 +340,20 @@ private final class RegionSelectionView: NSView {
     }
 
     private var dimensions: String {
-        localized(
-            "\(Int(selection.width)) × \(Int(selection.height)) 点",
-            "\(Int(selection.width)) × \(Int(selection.height)) pt")
+        guard let size = sizing.output(for: selection) else { return localized("尺寸", "Size") }
+        return "\(size.dimensions) px"
     }
 
     private func updateControls() {
         bar.isHidden = false
-        for item in [sizeLabel, reset, confirm] as [NSView] { item.isHidden = selection.isEmpty }
+        sizeButton.title = dimensions
+        for item in [reset, confirm] { item.isHidden = selection.isEmpty }
         if selection.isEmpty {
             let size = bar.fittingSize
             bar.frame = CGRect(
                 x: safeArea.midX - size.width / 2, y: safeArea.minY + 42,
                 width: size.width, height: size.height)
         } else {
-            sizeLabel.stringValue = dimensions
             let size = bar.fittingSize
             let x = min(
                 max(selection.midX - size.width / 2, safeArea.minX), safeArea.maxX - size.width)

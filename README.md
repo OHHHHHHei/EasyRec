@@ -58,9 +58,11 @@ The gear opens three tabs.
 
 | Tab | Controls |
 | --- | --- |
-| Record | Quality, frame rate, countdown, auto-stop, cursor, click highlights and region selection |
+| Record | Presets, quality, frame rate, countdown, auto-stop, cursor, click highlights and region tools |
 | Mic | Input device and level test |
 | General | Language, automatic hiding, remembered regions, global shortcuts, file naming and save folder |
+
+Choose a preset in **Record** or the menu bar before you start. **Meeting** uses both audio sources at 30 fps with a 1920 px limit. **Tutorial** adds a three-second countdown and click highlights. **High Quality** requests 60 fps up to 3840 px with system audio, the microphone off and a three-second countdown. All three hide the toolbar while recording. Use the sliders beside the preset to save, replace or delete your own combinations. Your input device, save folder and naming rules stay the same.
 
 **High**, **Standard** and **Small** cap the longer edge at 3840, 1920 and 1280 pixels. Smaller sources keep their original dimensions. **Auto-stop** accepts 1–1440 minutes and excludes the countdown and pauses. Both the time limit and quality persist. Click highlighting uses the native macOS ring and works independently of cursor visibility.
 
@@ -76,7 +78,9 @@ After recording, open **Preview → Trim**. Drag the ends of the timeline or adj
 
 Open the arrow beside **Screen** and choose **Select Region…**. Confirm the display, then drag a rectangle or press Space for a centered selection. Choose Free, 16:9, 4:3, 1:1 or 9:16 in the selection bar. Drag inside to move it or drag an edge or corner to resize. Arrow keys move the selection. Option plus arrows resizes it. Add Shift for 10-point steps. Return confirms, Delete resets and Escape cancels.
 
-The toolbar shows the output size in pixels. Click **Preview** for a still frame that stays in memory. Click **Region** to adjust the same crop again. Cancelling a new selection keeps the previous target. EasyRec remembers the confirmed rectangle for each display. When selecting a screen again, confirm the display in the system picker and review the remembered region. Turn off **Remember last region** to clear saved coordinates.
+Click **Size** or the current pixel dimensions to pick a size like 1920 × 1080 or enter two even numbers. Your screen and quality setting determine the available sizes. Use **Saved** to name and reuse several regions on the same display. Move the rectangle if needed and confirm. With **Show region outline** enabled, red lines sit just outside the crop and turn orange on pause. Edges flush with the display have no room for a line.
+
+The toolbar shows the output size in pixels. Click **Preview** for a still frame that stays in memory. Click **Region** to adjust the same crop again. Cancelling a new selection keeps the previous target. EasyRec remembers the confirmed rectangle for each display. When selecting a screen again, confirm the display in the system picker and review the remembered region. Turn off **Remember last region** to clear automatic selections. Named regions remain available.
 
 ### Control the recording
 

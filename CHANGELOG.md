@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Choose a recording preset or save your own, enter exact output dimensions, keep named regions per display and show an optional outline outside the crop.
+
 ## 0.6.1 — 2026-12-26
 
 - Reduce brief audio dropouts at microphone changes and pause/resume joins. Keep muted intervals silent and preserve video timing.

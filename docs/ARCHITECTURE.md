@@ -48,3 +48,7 @@ The macOS picker manages screen-sharing selection. Microphone permission is requ
 ## Appearance and compatibility
 
 The deployment target is macOS 15. The toolbar uses the macOS 26 glass API when available, with an AppKit visual-effect fallback on earlier systems. A nearly white surface keeps the toolbar bright; the settings content has an explicit white background. Building therefore requires the macOS 26 SDK or newer even though the app can run on macOS 15.
+
+### Recording presets and regions
+
+`RecordingPreset` groups capture preferences. Both the menu bar and settings apply it through the same property. `RegionSizing` maps output pixels to screen points with the active display scale and quality limit. `SavedRegions` stores named rectangles independently of the last automatic selection. `RecordingOutline` draws click-through strips outside the confirmed crop during recording and pause.

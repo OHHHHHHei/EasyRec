@@ -6,12 +6,15 @@ struct RecorderSettings: View {
     private enum Page: Int { case video, general, audio }
     @ViewState private var page = Page.video
     @ViewState private var editingShortcuts = false
+    @ViewState private var editingPresets = false
     @ViewState private var editingNames = false
     let chooseFolder: () -> Void
 
     var body: some View {
         Group {
-            if editingNames {
+            if editingPresets {
+                ManagePresets(recorder: recorder) { editingPresets = false }
+            } else if editingNames {
                 RecordingNameSettings(draft: recorder.preferences.naming) { value in
                     if let value { recorder.preferences.naming = value }
                     editingNames = false
@@ -49,6 +52,16 @@ struct RecorderSettings: View {
 
     private var video: some View {
         VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(localized("录制预设", "Preset"))
+                PresetChoices(recorder: recorder).frame(maxWidth: .infinity)
+                Button { editingPresets = true } label: {
+                    Image(systemName: "slider.horizontal.3")
+                }
+                .help(localized("保存和管理预设", "Save and manage presets"))
+                .accessibilityLabel(localized("管理预设", "Manage presets"))
+            }
+            Divider()
             Picker(localized("画质", "Quality"), selection: $recorder.preferences.quality) {
                 Text(localized("高清", "High")).tag(RecorderPreferences.Quality.high)
                 Text(localized("标准", "Standard")).tag(RecorderPreferences.Quality.standard)
@@ -106,6 +119,9 @@ struct RecorderSettings: View {
                 localized("高亮鼠标点击", "Highlight clicks"), isOn: $recorder.preferences.showMouseClicks
             )
             if #available(macOS 15.2, *) {
+                Toggle(
+                    localized("显示选区外框", "Show region outline"),
+                    isOn: $recorder.preferences.showsRegionOutline)
                 Button(localized("框选录制区域…", "Select Region…")) { recorder.chooseContent(.region) }
             }
         }.toggleStyle(.switch)

@@ -14,6 +14,8 @@ Preferences checks use an isolated defaults domain to verify first-launch values
 
 Shortcut checks use a separate defaults domain to exercise swaps and all 180 supported combinations. Configuration checks compare the preview and recording crop, convert a generated BGRA buffer into a preview frame, and verify microphone toggles with system audio on and off. They do not activate the picker or open a microphone.
 
+The capture check loads a saved preset and named region in a second process. It records a private test window with red marks just outside the requested crop. Inspect the edges of the resulting video for leaks. On a real display, check the optional outline across pause and stop, including an edge that meets the display boundary. Switch presets from the menu bar, save a custom one and check that deleting it keeps the selected device and output folder.
+
 Region checks cover reverse drags, movement, resizing, minimum size and clipping to screen-local bounds. Manually check region selection on Retina and secondary displays, including Escape cancellation. Region capture uses the system sharing picker followed by a crop overlay on the selected display, and requires macOS 15.2 or newer. In microphone settings, test the default and an external input, close the popover to stop metering, then disconnect the selected device: the app should ask for a new device rather than silently recording another input.
 
 The application build checks compilation and bundle packaging. Neither command proves that macOS permissions, recorded audio, or file playback work.

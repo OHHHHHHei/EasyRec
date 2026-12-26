@@ -72,6 +72,11 @@ struct EasyRecApp: App {
             Button(localized("显示 EasyRec", "Show EasyRec")) {
                 RecorderWindowController.shared.show()
             }
+            if recorder.phase == .idle {
+                Menu(localized("录制预设", "Recording Presets")) {
+                    PresetChoices(recorder: recorder, menuBar: true)
+                }
+            }
             if recorder.canRecordAgain {
                 Button(recorder.recordAgainTitle) {
                     Task { await recorder.recordAgain() }
