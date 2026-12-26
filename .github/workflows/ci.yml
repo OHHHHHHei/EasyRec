@@ -21,9 +21,9 @@ jobs:
         run: |
           swift --version
           xcrun --show-sdk-version
-      - name: Check capture dimensions
+      - name: Run offline Swift checks
         run: zsh scripts/test.sh
-      - name: Check paused recording export
+      - name: Test MP4 export, trimming and recovery
         run: |
           command -v ffmpeg >/dev/null || brew install ffmpeg
           zsh scripts/test-media.sh

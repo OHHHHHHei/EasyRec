@@ -1,65 +1,58 @@
 # Architecture
 
-EasyRec is a native macOS application built with SwiftUI, AppKit, and ScreenCaptureKit. The executable is a single Swift package target; the directories separate responsibilities rather than creating extra package dependencies.
+EasyRec has one Swift Package Manager executable target. The app runs on macOS 15+, with region capture on 15.2+. Building requires the macOS 26 SDK or later for the glass toolbar. Earlier systems use an AppKit visual effect.
 
-## Source layout
-
-| Directory | Responsibility |
+| Directory | Responsibilities |
 | --- | --- |
-| `Sources/EasyRec/App` | Application entry, menu bar, termination handling, and the floating window |
-| `Sources/EasyRec/Capture` | Recording state, content selection, capture configuration, output lifecycle, and dimensions |
-| `Sources/EasyRec/UI` | Toolbar, settings, reusable controls, and shared appearance |
-| `Resources` | Bundle metadata, icon artwork, and ICNS |
-| `scripts` | Local application packaging, icon conversion, and standalone checks |
-| `Tests` | Geometry, preferences, shortcuts, preview, audio configuration and export checks |
+| [App](../Sources/EasyRec/App) | Menu bar, app lifecycle, floating panel, shortcuts, language and release checks |
+| [Capture](../Sources/EasyRec/Capture) | Session state, recording options, geometry, audio, export and file history |
+| [UI](../Sources/EasyRec/UI) | Toolbar, settings, region editor, preview, recording library and recovery actions |
+| [Resources](../Resources) | Bundle identity, icon and localized microphone permission text |
+| [Tests](../Tests) and [scripts](../scripts) | Standalone checks, live capture tests, app packaging and DMG creation |
 
-`RecorderModel` owns the capture session. SwiftUI observes it, while `RecorderWindowController` owns the borderless AppKit panel. The window and SwiftUI background share their size and corner radius through `RecorderAppearance`.
+## Session ownership
 
-## Recording flow
+`RecorderModel` owns the active recording on the main actor. SwiftUI observes its state from the toolbar, menu bar and library. `RecorderWindowController` owns the floating panel and restores it after saving only if EasyRec hid it automatically. `RecordingShortcuts` registers Carbon hot keys and reuses registrations when actions swap.
 
-1. A toolbar action opens `SCContentSharingPicker` for one display or window.
-2. The model retains the selected `SCContentFilter`. Region selection adds an editable, display-local crop. Reopening that crop reuses the filter and keeps the original rectangle until confirmation. The toolbar displays the target and output dimensions. On macOS versions before 15.2 it uses a generic target label.
-   On request, `PreviewFrame` starts a silent screen stream with that filter and crop, converts one frame to a CGImage and stops. No recording output or file is created. The popover owns the image.
-3. Record creates an `SCStreamConfiguration`, an `SCRecordingOutput`, and an `SCStream`.
-4. `SCRecordingOutput` handles H.264 encoding and MP4 writing. Its start callback enables the recording state and progress updates.
-5. Pause stops the current stream and waits for the output to finish its segment. Resume starts another stream using the same selection. An active microphone change also closes the segment because updating the stream configuration ends its recording output. The finish callback starts the next segment with the new mute state. A toggle while paused only changes the next segment. Muting leaves system sound and saved preferences intact.
-6. Stop finishes the active segment, or saves directly from the paused state. `RecordingSegments` normally moves a single segment directly. If the MP4 edit list holds the final frame beyond the encoded samples, a passthrough export preserves that time without re-encoding.
-7. Multi-segment exports exclude paused time and re-encode video across cuts. When audio continues more than one frame past the video, EasyRec holds the last picture over the remaining audio. For held frames, the compositor uses the selected frame interval and places a copy of the last visible picture at the end of the timeline. Other joins use source timing.
-8. `AudioJoin` decodes one track at a time in small blocks and writes a continuous 48 kHz stereo Apple Lossless file per track beside the destination. This avoids the offline audio mix that could stall or introduce silence during repeated exports. At restart boundaries it mirrors up to 45 ms from the same take to fill a short gap, capped at 5% of the take across both edges. It leaves existing samples at their original speed, keeps missing tracks silent and preserves longer pauses. Audio preparation contributes the first 15% of export progress when audio is present. The temporary files are removed on success or failure.
-9. The recorder persists each pending destination and frame rate in local defaults when it creates a session. Recovery reopens that directory, orders numbered parts, and exports only readable clips. Successful saves remove consumed segments and the pending entry. Unreadable or unrelated files remain on disk.
+| Action | State change |
+| --- | --- |
+| Start | `idle → starting → recording`, with separate phases for microphone permission and countdown when needed |
+| Pause | `recording → pausing → paused` after the current file finishes |
+| Resume | `paused → starting → recording` with the same target and crop |
+| Mute or unmute while recording | `recording → switchingMicrophone → recording` across a segment boundary |
+| Stop | `recording → finishing → idle` or `paused → finishing → idle` |
+| Stop request fails | `stopFailed` keeps the stream available for retry and blocks a new recording |
 
-`RecorderPreferences` stores user options in UserDefaults. `RecordingShortcuts` registers configurable Carbon hotkeys without an event monitor. It reuses registrations when swapping actions and saves changes after the new combinations register successfully. `RegionSelectionController` draws a crop overlay on the display authorized by the system picker; `CaptureRegion` supplies screen-local point coordinates. `MicrophoneMonitor` uses a short-lived AVCaptureSession only while the input test is explicitly enabled.
+The model retains the stream and output until the recording finishes. Delegate callbacks return to the main actor and check the stream or output identity before changing state. This keeps a delayed callback from clearing a newer session.
 
-`CaptureGeometry` converts the selected content's point dimensions and Retina scale to even pixel dimensions. The selected quality caps the longer edge at 3840, 1920 or 1280 pixels. Target summaries and stream configuration share those dimensions. ScreenCaptureKit draws click highlights on BGRA frames when enabled.
+## Source and geometry
 
-`RecordingTimer` sums active capture intervals using system uptime. It excludes countdown and pause intervals, including when the source is static. The duration limit triggers the same stop path as a manual stop. Auto-hide only restores a toolbar that EasyRec hid automatically.
+The macOS picker supplies an `SCContentFilter`. A confirmed replacement updates the target. Cancelling leaves the previous target intact. `PreviewFrame` uses the same filter and crop in a silent stream, takes one frame in memory and stops.
 
-`AppLanguage` selects the text shown in SwiftUI and AppKit. The app bundle contains English and Simplified Chinese microphone usage descriptions for macOS permission dialogs.
+- `CaptureRegion` works in display-local points with a top-left origin. `RegionSelectionController` hosts the editor on the selected display.
+- `CaptureGeometry` applies the display scale and quality limit to get even output dimensions for H.264. Both the toolbar and the stream use those dimensions. `RegionSizing` converts an explicit pixel size to a source rectangle. An unchanged size preserves the current crop when quality limits the output.
+- `RememberedRegions` stores the last confirmed crop per display. `SavedRegions` stores named crops independently. `RecordingOutline` draws click-through strips outside the crop.
 
-## State and callbacks
+## Capture and timing
 
-The normal session follows `idle → starting → countdown (optional) → starting → recording → finishing → idle`. Pause uses `recording → pausing → paused → starting → recording`. The menu bar uses the same recording duration as the toolbar. Waiting for microphone permission and switching the microphone have dedicated states. Content and folder selection have separate temporary states. A failed stop exposes a retry action and prevents a new recording from starting over an unresolved session.
+`RecorderPreferences` builds the stream configuration. Presets group capture options while keeping the input device, output directory and naming rules separate. `SCRecordingOutput` writes H.264 video to numbered MP4 parts. Its start callback begins the active clock. `RecordingTimer` uses system uptime, so still frames count toward auto-stop and paused time does not.
 
-The model is main-actor isolated. System delegates enter the main actor and compare the callback's stream or output identity with the current session. This prevents a delayed callback from clearing another session. Capture handles remain alive while the recording output finishes the file.
+`RecordingMicrophone` pins the input ID at startup, including the system default. Changing the live stream configuration would end its recording output, so a microphone toggle closes the current part and starts another. While paused it only changes the next part. A disconnect mutes the input until the user unmutes the reconnected device. The system audio setting stays unchanged.
 
-## Storage and permissions
+`RecordingAudioMeter` tracks peak levels during recording. The separate `MicrophoneMonitor` opens a short-lived capture session only for an explicit level test. `RecordingEstimate` uses active time, bytes written and disk space to estimate how long recording can continue, capped by the remaining auto-stop interval. The disk check runs about every ten seconds across segment boundaries. The estimate allows for the final copy and budgets temporary audio at the uncompressed 48 kHz, 16-bit stereo rate per enabled source. It never triggers a stop.
 
-Recordings are saved directly in the chosen directory, with timestamp-based names and a numeric suffix if a filename already exists. The chosen directory is stored in UserDefaults. Existing preferences and the bundle identity remain stable across this cleanup.
+## Saving and recovery
 
-The macOS picker manages screen-sharing selection. Microphone permission is requested when recording with the microphone enabled or when testing the input level. The only network request is a user-initiated lookup of the latest GitHub release in General. `ReleaseInfo` compares the stable tag with the bundled version and links to the published installer if present. Downloads and installation are manual. The request includes no recording data.
+`RecordingSegments` chooses the export path based on the source tracks.
 
-## Appearance and compatibility
+- An ordinary single part moves directly to the destination. If an MP4 edit list extends the last picture beyond the encoded samples, a passthrough export preserves that duration.
+- Multiple parts are re-encoded across cuts to exclude pauses and avoid overlapping compressed samples. When audio outlasts video by more than one frame, even in a single part, the compositor holds the last picture through the audio tail.
+- During composition, `AudioJoin` prepares one continuous 48 kHz stereo Apple Lossless file per audio track in the destination folder. This avoids repeated time scaling and offline mixing, which could stall or introduce silence. It works in blocks and mirrors up to 45 ms per edge from the same take, capped at 5% across both edges. Missing tracks stay silent and longer pauses remain intact. Temporary audio files are removed after success or failure.
 
-The deployment target is macOS 15. The toolbar uses the macOS 26 glass API when available, with an AppKit visual-effect fallback on earlier systems. A nearly white surface keeps the toolbar bright; the settings content has an explicit white background. Building therefore requires the macOS 26 SDK or newer even though the app can run on macOS 15.
+`PendingRecording` stores the intended destination and frame rate in UserDefaults when the session starts. Recovery reads numbered parts from the corresponding `.segments` folder in order. A successful save removes the consumed parts and pending entry. Failed saves keep the original parts for retry. Unreadable and unrelated files stay on disk.
 
-### Recording presets and regions
+## Local data and updates
 
-`RecordingPreset` groups capture preferences. Both the menu bar and settings apply it through the same property. `RegionSizing` maps output pixels to screen points with the active display scale and quality limit. `SavedRegions` stores named rectangles independently of the last automatic selection. `RecordingOutline` draws click-through strips outside the confirmed crop during recording and pause.
+`RecentRecordings` keeps ten URLs and durations in UserDefaults. `RecordingDetails` loads thumbnails and metadata on demand. Renaming an older recording preserves the latest toolbar result. Trimming creates a new MP4. Clearing history removes only the index.
 
-### Local recording library
-
-`RecordingLibrary` and the menu bar share the ten entries in `RecentRecordings`. Only URLs and durations are persisted. `RecordingDetails` reads size and video metadata and requests a small thumbnail on demand. Renaming an older recording preserves the active toolbar result. Trimming writes a separate file. Clearing history affects only the index.
-
-### Recording status
-
-`RecordingEstimate` divides the available recording budget by the average bytes per active second. It reserves room for existing segments and their final export, and caps the estimate at the remaining auto-stop interval. `RecordingMicrophone` pins the input ID for one take. A disconnect notification for that input mutes capture and closes an active microphone segment. Reconnecting the same device enables manual unmute.
+The only network request is a manual update check. `ReleaseInfo` compares the latest stable GitHub tag with the bundle version and builds a download link if the [expected installer](RELEASING.md) is present. Recordings stay local.

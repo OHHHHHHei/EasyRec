@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Keep the selected region and aspect lock when applying unchanged output dimensions, even at a lower quality setting.
+- Hold the last picture through a longer audio ending when saving a single take.
+- Refresh available space across short segments and account for temporary audio in the remaining time estimate.
+- Match VoiceOver labels and quit prompts to the current recording action. Simplify settings, preset selection and file actions.
+
 ## 0.7.0 — 2026-12-26
 
 - Choose a recording preset or save your own, enter exact output dimensions, keep named regions per display and show an optional outline outside the crop.
