@@ -18,19 +18,14 @@ struct EasyRecApp: App {
                 Label(notice.detail, systemImage: "mic.slash")
             }
             if recorder.phase == .countdown {
-                Button(localized("取消倒计时", "Cancel Countdown")) { recorder.cancelCountdown() }
+                Button(recorder.recordAction.detail) { recorder.cancelCountdown() }
             }
             if recorder.canStop {
                 Text(recorder.durationSummary)
                 if let estimate = recorder.recordingEstimate {
                     Label(estimate.label, systemImage: "hourglass")
                 }
-                Button(
-                    recorder.phase == .stopFailed
-                        ? localized("重试停止", "Retry Stop") : localized("停止并保存", "Stop and Save")
-                ) {
-                    Task { await recorder.stop() }
-                }
+                Button(recorder.recordAction.detail) { Task { await recorder.stop() } }
             }
             if recorder.canPause {
                 Button(
@@ -89,11 +84,11 @@ struct EasyRecApp: App {
                 }
             }
             RecentRecordingsMenu(recorder: recorder, history: recorder.recentRecordings)
-            if recorder.lastRecording != nil {
-                Button(localized("复制视频文件", "Copy Video File")) { recorder.copyRecording() }
-                Button(localized("播放上次录制", "Play Last Recording")) { recorder.playRecording() }
+            if let url = recorder.lastRecording {
+                Button(localized("复制视频文件", "Copy Video File")) { recorder.copyRecording(url) }
+                Button(localized("播放上次录制", "Play Last Recording")) { recorder.playRecording(url) }
                 Button(localized("在 Finder 中显示上次录制", "Show Last Recording in Finder")) {
-                    recorder.revealRecording()
+                    recorder.revealRecording(url)
                 }
             }
             Divider()

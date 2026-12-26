@@ -5,25 +5,25 @@ struct RecorderSettings: View {
     @ObservedObject private var shortcuts = RecordingShortcuts.shared
     private enum Page: Int { case video, audio, screen, general }
     @ViewState private var page = Page.video
-    @ViewState private var editingShortcuts = false
-    @ViewState private var editingPresets = false
-    @ViewState private var editingNames = false
+    private enum Editor { case shortcuts, presets, names }
+    @ViewState private var editor: Editor?
     let chooseFolder: () -> Void
 
     var body: some View {
         Group {
-            if editingPresets {
-                ManagePresets(recorder: recorder) { editingPresets = false }
-            } else if editingNames {
+            switch editor {
+            case .presets:
+                ManagePresets(recorder: recorder) { editor = nil }
+            case .names:
                 RecordingNameSettings(draft: recorder.preferences.naming) { value in
                     if let value { recorder.preferences.naming = value }
-                    editingNames = false
+                    editor = nil
                 }
-            } else if editingShortcuts {
+            case .shortcuts:
                 ShortcutSettings(shortcuts: shortcuts, draft: shortcuts.bindings) {
-                    editingShortcuts = false
+                    editor = nil
                 }
-            } else {
+            case nil:
                 recordingSettings
             }
         }
@@ -59,7 +59,7 @@ struct RecorderSettings: View {
                 Spacer()
                 PresetChoices(recorder: recorder)
                 Button {
-                    editingPresets = true
+                    editor = .presets
                 } label: {
                     Image(systemName: "slider.horizontal.3")
                 }
@@ -172,7 +172,7 @@ struct RecorderSettings: View {
                 Text("English").tag(AppLanguage.english)
             }
             Button {
-                editingShortcuts = true
+                editor = .shortcuts
             } label: {
                 HStack {
                     Label(localized("全局快捷键", "Global Shortcuts"), systemImage: "keyboard")
@@ -191,7 +191,7 @@ struct RecorderSettings: View {
                 .font(.system(size: 10)).foregroundStyle(.orange)
             }
             Button {
-                editingNames = true
+                editor = .names
             } label: {
                 HStack {
                     Label(localized("文件命名", "File Naming"), systemImage: "character.cursor.ibeam")

@@ -5,46 +5,35 @@ struct PresetChoices: View {
 
     var menuBar = false
 
-    @ViewBuilder var body: some View {
+    var body: some View {
+        let builtIns = RecordingPreset.builtIns
+        let custom = recorder.savedPresets.items
+        let options = recorder.preferences.preset
+        let savedName = custom.first { $0.options == options }?.name
+        let builtInName = savedName == nil ? builtIns.first { $0.options == options }?.name : nil
+        let choices = Group {
+            ForEach(builtIns) { item in
+                choice(item, selected: item.name == builtInName)
+            }
+            if !custom.isEmpty {
+                Section(localized("我的预设", "My Presets")) {
+                    ForEach(custom) { item in
+                        choice(item, selected: item.name == savedName)
+                    }
+                }
+            }
+        }
         if menuBar {
             choices
         } else {
             Menu {
                 choices
             } label: {
-                Text(selected?.name ?? localized("自定义", "Custom"))
+                Text(savedName ?? builtInName ?? localized("自定义", "Custom"))
                     .lineLimit(1).truncationMode(.middle)
             }
             .disabled(recorder.phase != .idle)
             .help(localized("一键应用录制、声音和鼠标选项", "Apply recording, sound and cursor options"))
-        }
-    }
-
-    private var selected: NamedPreset? {
-        (recorder.savedPresets.items + RecordingPreset.builtIns).first {
-            $0.options == recorder.preferences.preset
-        }
-    }
-
-    @ViewBuilder private var choices: some View {
-        let builtIns = RecordingPreset.builtIns
-        let custom = recorder.savedPresets.items
-
-        ForEach(builtIns) { item in
-            choice(
-                item,
-                selected: selected?.name == item.name
-                    && !custom.contains(where: { $0.options == recorder.preferences.preset }))
-        }
-        if !custom.isEmpty {
-            Section(localized("我的预设", "My Presets")) {
-                ForEach(custom) { item in
-                    choice(
-                        item,
-                        selected: selected?.name == item.name
-                            && item.options == recorder.preferences.preset)
-                }
-            }
         }
     }
 

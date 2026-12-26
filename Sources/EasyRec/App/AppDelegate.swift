@@ -20,13 +20,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard RecorderModel.shared.phase.isBusy else { return .terminateNow }
+        let recorder = RecorderModel.shared
+        guard recorder.phase.isBusy else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = localized("请先结束录制", "Finish recording first")
-        alert.informativeText = localized(
-            "点击工具栏或菜单栏中的停止录制，等待文件保存完成后再退出。",
-            "Stop recording from the toolbar or menu bar and wait for the file to finish saving before quitting."
-        )
+        alert.messageText = recorder.phase.title
+        switch recorder.phase {
+        case .countdown:
+            alert.informativeText = localized(
+                "请先取消倒计时再退出。", "Cancel the countdown before quitting.")
+        case .finishing:
+            alert.informativeText = localized(
+                "请等待文件保存完成后再退出。", "Wait for the file to finish saving before quitting.")
+        case .recording, .paused, .stopFailed:
+            let action = recorder.recordAction.detail
+            alert.informativeText = localized(
+                "请在菜单栏中选择「\(action)」，保存完成后再退出。",
+                "Choose “\(action)” in the menu bar and wait for the recording to save before quitting."
+            )
+        default:
+            alert.informativeText = localized(
+                "请等待当前操作完成后再退出。", "Wait for the current operation to finish before quitting.")
+        }
         alert.runModal()
         return .terminateCancel
     }

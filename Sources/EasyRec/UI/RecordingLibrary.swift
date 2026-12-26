@@ -178,12 +178,7 @@ private struct RecordingRow: View {
                 .buttonStyle(.plain).disabled(!editable)
                 .help(localized("预览和裁剪", "Preview and trim"))
                 .accessibilityLabel(localized("预览和裁剪", "Preview and trim"))
-                .popover(isPresented: $preview) {
-                    MoviePreview(url: url) { start, end in
-                        preview = false
-                        Task { await recorder.trimRecording(url, from: start, to: end) }
-                    }
-                }
+                .recordingPreview(url, recorder: recorder, isPresented: $preview)
             }
             Menu {
                 if available {
@@ -210,12 +205,7 @@ private struct RecordingRow: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel(localized("更多操作", "More actions"))
             .popover(isPresented: $renaming) { RenameRecording(recorder: recorder, url: url) }
-            .task(id: copied) {
-                if copied {
-                    try? await Task.sleep(for: .seconds(2))
-                    copied = false
-                }
-            }
+            .copyFeedback($copied)
         }
         .padding(8)
         .background(hovered ? Color.blue.opacity(0.045) : Color.clear, in: .rect(cornerRadius: 10))

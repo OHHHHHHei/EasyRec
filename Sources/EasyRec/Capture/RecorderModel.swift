@@ -57,7 +57,6 @@ final class RecorderModel: NSObject, ObservableObject {
     private let regionSelector = RegionSelectionController()
     private var stream: SCStream?
     private var output: SCRecordingOutput?
-    private var segmentURL: URL?
     private var segments: RecordingSegments?
     @Published private(set) var space: RecordingSpace?
     @Published private(set) var recoveries = PendingRecording.load() {
@@ -100,7 +99,7 @@ final class RecorderModel: NSObject, ObservableObject {
         guard let target = lastTarget else { return localized("再录", "Record Again") }
         return localized("再次录制 · \(target.name)", "Record Again · \(target.name)")
     }
-    var canStop: Bool { phase == .recording || phase == .paused || phase == .stopFailed }
+    var canStop: Bool { canPause || phase == .stopFailed }
     var canPause: Bool { phase == .recording || phase == .paused }
     var canRetryExport: Bool { phase == .idle && failedExport != nil }
     var savingStatus: String {
@@ -200,58 +199,6 @@ final class RecorderModel: NSObject, ObservableObject {
         RecorderWindowController.shared.show()
     }
 
-    func chooseOutputDirectory(in window: NSWindow?) async {
-        guard phase == .idle else { return }
-        issue = nil
-        phase = .choosingDestination
-        defer { if phase == .choosingDestination { phase = .idle } }
-
-        let panel = NSOpenPanel()
-        panel.title = localized("选择录制保存文件夹", "Choose a recording folder")
-        panel.prompt = localized("保存到这里", "Save Here")
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.directoryURL =
-            FileManager.default.fileExists(atPath: outputDirectory.path)
-            ? outputDirectory : outputDirectory.deletingLastPathComponent()
-        let response: NSApplication.ModalResponse
-        if let window {
-            response = await panel.beginSheetModal(for: window)
-        } else {
-            response = await panel.begin()
-        }
-        guard response == .OK, let url = panel.url else { return }
-        outputDirectory = url.standardizedFileURL
-        UserDefaults.standard.set(outputDirectory.path, forKey: Self.outputDirectoryKey)
-        await refreshSpace()
-    }
-
-    func refreshSpace() async {
-        let directory = outputDirectory
-        let latest = await RecordingSpace.read(in: directory)
-        if directory == outputDirectory, latest != space { space = latest }
-    }
-
-    func openOutputDirectory() {
-        do {
-            try FileManager.default.createDirectory(
-                at: outputDirectory, withIntermediateDirectories: true)
-            NSWorkspace.shared.open(outputDirectory)
-        } catch {
-            issue = localized(
-                "无法打开保存文件夹：\(error.localizedDescription)",
-                "Could not open the folder. \(error.localizedDescription)")
-        }
-    }
-
-    private func nextRecordingURL() -> URL {
-        let filename = preferences.naming.filename(at: Date())
-        return RecordingSegments.availableDestination(
-            outputDirectory.appendingPathComponent(filename), reservingSegments: true)
-    }
-
     func recordAgain() async {
         guard canRecordAgain, let target = lastTarget else { return }
         if target.pickerActive { SCContentSharingPicker.shared.isActive = true }
@@ -307,8 +254,7 @@ final class RecorderModel: NSObject, ObservableObject {
         issue = nil
         phase = .starting
         do {
-            try FileManager.default.createDirectory(
-                at: outputDirectory, withIntermediateDirectories: true)
+            try ensureOutputDirectory()
 
             await refreshSpace()
             var microphone: RecordingMicrophone?
@@ -401,7 +347,6 @@ final class RecorderModel: NSObject, ObservableObject {
             self.stream = captureStream
             startingStream = captureStream
             self.output = recordingOutput
-            segmentURL = segments.nextURL
             try await captureStream.startCapture()
         } catch {
             if let startingStream, stream !== startingStream { return }
@@ -497,6 +442,134 @@ final class RecorderModel: NSObject, ObservableObject {
         region = nil
     }
 
+    private func clearCapture() {
+        progressTask?.cancel()
+        progressTask = nil
+        output = nil
+        stream = nil
+        systemMeter = nil
+        micMeter = nil
+    }
+
+    private func clearSession() {
+        RecorderWindowController.shared.restoreAfterRecording()
+        clearCapture()
+        segments = nil
+        sessionMicrophone = nil
+        failedRecordingIssue = nil
+        phase = .idle
+    }
+
+    private func preserveFailedSession() {
+        if let segments {
+            if rmdir(segments.directory.path) == 0 {
+                recoveries.removeAll { $0.destination == segments.destination }
+                clearSession()
+                return
+            }
+            recoveryDirectory = segments.directory
+            issue =
+                (issue ?? localized("录制失败", "Recording failed"))
+                + localized(
+                    "\n片段保留在：\(segments.directory.path)",
+                    "\nSegments saved in \(segments.directory.path)")
+        }
+        clearSession()
+    }
+
+    /// Output failure does not imply that capture has stopped. Keep the stream
+    /// and block a new recording until stop succeeds; expose retry on failure.
+    private func finishFailedCapture(message: String) async {
+        guard phase != .finishing || failedRecordingIssue == nil else { return }
+        failedRecordingIssue = message
+        progressTask?.cancel()
+        phase = .finishing
+        issue = message
+        guard let failedStream = stream else {
+            preserveFailedSession()
+            return
+        }
+        do {
+            try await failedStream.stopCapture()
+        } catch let error as SCStreamError where error.code == .attemptToStopStreamState {
+            // The system explicitly confirms that no running capture remains.
+        } catch {
+            guard stream === failedStream else { return }
+            phase = .stopFailed
+            issue = localized(
+                "\(message)\n停止采集失败，请点击重试停止：\(error.localizedDescription)",
+                "\(message)\nCould not stop capture. Try stopping again. \(error.localizedDescription)"
+            )
+            return
+        }
+        guard stream === failedStream else { return }
+        preserveFailedSession()
+    }
+}
+
+// MARK: - Save location
+
+extension RecorderModel {
+    func chooseOutputDirectory(in window: NSWindow?) async {
+        guard phase == .idle else { return }
+        issue = nil
+        phase = .choosingDestination
+        defer { if phase == .choosingDestination { phase = .idle } }
+
+        let panel = NSOpenPanel()
+        panel.title = localized("选择录制保存文件夹", "Choose a recording folder")
+        panel.prompt = localized("保存到这里", "Save Here")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.directoryURL =
+            FileManager.default.fileExists(atPath: outputDirectory.path)
+            ? outputDirectory : outputDirectory.deletingLastPathComponent()
+        let response: NSApplication.ModalResponse
+        if let window {
+            response = await panel.beginSheetModal(for: window)
+        } else {
+            response = await panel.begin()
+        }
+        guard response == .OK, let url = panel.url else { return }
+        outputDirectory = url.standardizedFileURL
+        UserDefaults.standard.set(outputDirectory.path, forKey: Self.outputDirectoryKey)
+        await refreshSpace()
+    }
+
+    func refreshSpace() async {
+        let directory = outputDirectory
+        let latest = await RecordingSpace.read(in: directory)
+        if directory == outputDirectory, latest != space { space = latest }
+    }
+
+    private func ensureOutputDirectory() throws {
+        try FileManager.default.createDirectory(
+            at: outputDirectory, withIntermediateDirectories: true)
+    }
+
+    func openOutputDirectory() {
+        do {
+            try ensureOutputDirectory()
+            NSWorkspace.shared.open(outputDirectory)
+        } catch {
+            issue = localized(
+                "无法打开保存文件夹：\(error.localizedDescription)",
+                "Could not open the folder. \(error.localizedDescription)")
+        }
+    }
+
+    private func nextRecordingURL() -> URL {
+        let filename = preferences.naming.filename(at: Date())
+        return RecordingSegments.availableDestination(
+            outputDirectory.appendingPathComponent(filename), reservingSegments: true)
+    }
+}
+
+// MARK: - Export, recovery and saved files
+
+extension RecorderModel {
     func forgetRecovery(_ item: PendingRecording) {
         recoveries.removeAll { $0.id == item.id }
         if failedExport?.destination == item.destination { failedExport = nil }
@@ -518,11 +591,7 @@ final class RecorderModel: NSObject, ObservableObject {
                     "未找到可用的视频片段。原文件已保留。", "No readable video segments. Files kept in place.")
                 return
             }
-            try FileManager.default.createDirectory(
-                at: outputDirectory, withIntermediateDirectories: true)
-            let proposed = outputDirectory.appendingPathComponent(
-                item.destination.lastPathComponent)
-            await save(parts, to: RecordingSegments.availableDestination(proposed))
+            await save(parts)
         } catch {
             issue =
                 localized("无法恢复录制：", "Could not recover recording. ") + error.localizedDescription
@@ -531,17 +600,22 @@ final class RecorderModel: NSObject, ObservableObject {
 
     func retryExport() async {
         guard phase == .idle, let failedExport else { return }
-        let proposed = outputDirectory.appendingPathComponent(
-            failedExport.destination.lastPathComponent)
-        await save(failedExport, to: RecordingSegments.availableDestination(proposed))
+        await save(failedExport)
         phase = .idle
     }
 
-    private func save(_ segments: RecordingSegments, to destination: URL) async {
+    private func recoveryDestination(for original: URL) throws -> URL {
+        try ensureOutputDirectory()
+        let proposed = outputDirectory.appendingPathComponent(original.lastPathComponent)
+        return RecordingSegments.availableDestination(proposed)
+    }
+
+    private func save(_ segments: RecordingSegments, to destination: URL? = nil) async {
         phase = .finishing
         issue = nil
         do {
-            let file = try await segments.save(to: destination) { self.exportProgress = $0 }
+            let target = try destination ?? recoveryDestination(for: segments.destination)
+            let file = try await segments.save(to: target) { self.exportProgress = $0 }
             await rememberRecording(file)
             recoveries.removeAll { $0.destination == segments.destination }
             failedExport = nil
@@ -600,105 +674,36 @@ final class RecorderModel: NSObject, ObservableObject {
         }
     }
 
-    func renameRecording(_ file: URL? = nil, to name: String) throws {
-        guard let source = file ?? lastRecording else { return }
+    func renameRecording(_ source: URL, to name: String) throws {
         let renamed = try RecordingFile.rename(source, to: name)
         if lastRecording == source { lastRecording = renamed }
         recentRecordings.renamed(source, to: renamed)
     }
 
-    private func existingRecording(_ file: URL?) -> URL? {
-        guard let file = file ?? lastRecording else { return nil }
-        guard FileManager.default.fileExists(atPath: file.path) else {
-            recentRecordings.remove(file)
-            if lastRecording == file { lastRecording = nil }
-            issue = localized("找不到录制文件。", "Recording file not found.")
-            return nil
-        }
-        return file
+    private func recordingExists(_ file: URL) -> Bool {
+        if FileManager.default.fileExists(atPath: file.path) { return true }
+        recentRecordings.remove(file)
+        if lastRecording == file { lastRecording = nil }
+        issue = localized("找不到录制文件。", "Recording file not found.")
+        return false
     }
 
     @discardableResult
-    func copyRecording(_ file: URL? = nil) -> Bool {
-        guard let url = existingRecording(file) else { return false }
+    func copyRecording(_ url: URL) -> Bool {
+        guard recordingExists(url) else { return false }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         return pasteboard.writeObjects([url as NSURL])
     }
 
-    func revealRecording(_ file: URL? = nil) {
-        guard let url = existingRecording(file) else { return }
+    func revealRecording(_ url: URL) {
+        guard recordingExists(url) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    func playRecording(_ file: URL? = nil) {
-        guard let url = existingRecording(file) else { return }
+    func playRecording(_ url: URL) {
+        guard recordingExists(url) else { return }
         NSWorkspace.shared.open(url)
-    }
-
-    private func clearCapture() {
-        progressTask?.cancel()
-        progressTask = nil
-        output = nil
-        stream = nil
-        systemMeter = nil
-        micMeter = nil
-        segmentURL = nil
-    }
-
-    private func clearSession() {
-        RecorderWindowController.shared.restoreAfterRecording()
-        clearCapture()
-        segments = nil
-        sessionMicrophone = nil
-        failedRecordingIssue = nil
-        phase = .idle
-    }
-
-    private func preserveFailedSession() {
-        if let segments {
-            if rmdir(segments.directory.path) == 0 {
-                recoveries.removeAll { $0.destination == segments.destination }
-                clearSession()
-                return
-            }
-            recoveryDirectory = segments.directory
-            issue =
-                (issue ?? localized("录制失败", "Recording failed"))
-                + localized(
-                    "\n片段保留在：\(segments.directory.path)",
-                    "\nSegments saved in \(segments.directory.path)")
-        }
-        clearSession()
-    }
-
-    /// Output failure does not imply that capture has stopped. Keep the stream
-    /// and block a new recording until stop succeeds; expose retry on failure.
-    private func finishFailedCapture(message: String) async {
-        guard phase != .finishing || failedRecordingIssue == nil else { return }
-        failedRecordingIssue = message
-        progressTask?.cancel()
-        phase = .finishing
-        issue = message
-        guard let failedStream = stream else {
-            preserveFailedSession()
-            return
-        }
-        do {
-            try await failedStream.stopCapture()
-        } catch let error as SCStreamError where error.code == .attemptToStopStreamState {
-            // The system explicitly confirms that no running capture remains.
-        } catch {
-            guard stream === failedStream else { return }
-            phase = .stopFailed
-            issue = localized(
-                "\(message)\n停止采集失败，请点击重试停止：\(error.localizedDescription)",
-                "\(message)\nCould not stop capture. Try stopping again. \(error.localizedDescription)"
-            )
-            return
-        }
-        guard stream === failedStream else { return }
-        preserveFailedSession()
     }
 }
 
@@ -777,8 +782,8 @@ extension RecorderModel: SCRecordingOutputDelegate {
     nonisolated func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
         Task { @MainActor [weak self] in
             guard let self, output === recordingOutput, failedRecordingIssue == nil else { return }
-            guard let segmentURL, let segments else { return }
-            segments.append(segmentURL, bytes: recordingOutput.recordedFileSize)
+            guard let segments else { return }
+            segments.append(segments.nextURL, bytes: recordingOutput.recordedFileSize)
             activeTime.pause(at: ProcessInfo.processInfo.systemUptime)
             duration = activeTime.elapsed(at: ProcessInfo.processInfo.systemUptime)
             fileBytes = segments.bytes
@@ -828,10 +833,10 @@ extension RecorderModel: SCStreamDelegate {
 }
 
 #if EASYREC_CAPTURE_TEST
-extension RecorderModel {
-    func selectTestWindow(_ window: SCWindow, crop: CGRect) {
-        filter = SCContentFilter(desktopIndependentWindow: window)
-        region = crop
+    extension RecorderModel {
+        func selectTestWindow(_ window: SCWindow, crop: CGRect) {
+            filter = SCContentFilter(desktopIndependentWindow: window)
+            region = crop
+        }
     }
-}
 #endif

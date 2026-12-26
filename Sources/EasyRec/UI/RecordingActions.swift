@@ -1,5 +1,26 @@
 import SwiftUI
 
+extension View {
+    func recordingPreview(_ url: URL, recorder: RecorderModel, isPresented: Binding<Bool>)
+        -> some View
+    {
+        popover(isPresented: isPresented) {
+            MoviePreview(url: url) { start, end in
+                isPresented.wrappedValue = false
+                Task { await recorder.trimRecording(url, from: start, to: end) }
+            }
+        }
+    }
+
+    func copyFeedback(_ copied: Binding<Bool>) -> some View {
+        task(id: copied.wrappedValue) {
+            guard copied.wrappedValue else { return }
+            try? await Task.sleep(for: .seconds(2))
+            copied.wrappedValue = false
+        }
+    }
+}
+
 struct RecordingActions: View {
     @ObservedObject var recorder: RecorderModel
     let url: URL
@@ -12,29 +33,19 @@ struct RecordingActions: View {
             Image(systemName: "film")
                 .frame(width: 17, height: 14).contentShape(Rectangle())
                 .recordingDrag(url)
-            Button(localized("播放", "Play")) { recorder.playRecording() }
+            Button(localized("播放", "Play")) { recorder.playRecording(url) }
             Button(localized("预览", "Preview")) { preview = true }
-                .popover(isPresented: $preview) {
-                    MoviePreview(url: url) { start, end in
-                        preview = false
-                        Task { await recorder.trimRecording(url, from: start, to: end) }
-                    }
-                }
+                .recordingPreview(url, recorder: recorder, isPresented: $preview)
             Button(copied ? localized("已复制", "Copied") : localized("复制", "Copy")) {
-                copied = recorder.copyRecording()
+                copied = recorder.copyRecording(url)
             }
             .help(localized("复制视频文件", "Copy Video File"))
-            .task(id: copied) {
-                if copied {
-                    try? await Task.sleep(for: .seconds(2))
-                    copied = false
-                }
-            }
+            .copyFeedback($copied)
             Button(localized("重命名", "Rename")) { renaming = true }
                 .popover(isPresented: $renaming) {
                     RenameRecording(recorder: recorder, url: url)
                 }
-            Button(localized("文件", "Finder")) { recorder.revealRecording() }
+            Button(localized("文件", "Finder")) { recorder.revealRecording(url) }
                 .help(localized("在 Finder 中显示", "Show in Finder"))
             Button {
                 RecordingLibraryWindow.shared.show(recorder)
