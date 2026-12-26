@@ -77,8 +77,8 @@ struct SavedPresets {
     mutating func save(_ options: RecordingPreset, as name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        if let old = named(name) { remove(old) }
-        items.insert(NamedPreset(name: name, options: options), at: 0)
+        let preset = NamedPreset(name: name, options: options)
+        items = [preset] + items.filter { $0.name.caseInsensitiveCompare(name) != .orderedSame }
     }
 
     mutating func remove(_ preset: NamedPreset) {

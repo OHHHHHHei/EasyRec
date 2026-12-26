@@ -4,16 +4,12 @@ import SwiftUI
 @MainActor
 final class RegionSelectionController {
     private var window: NSWindow?
-    private var completion: ((CGRect) -> Void)?
-    private var cancellation: (() -> Void)?
 
     func present(
         on screen: NSScreen, initial: CGRect?, display: String?, scale: Double, maxEdge: Int,
         onSelect: @escaping (CGRect) -> Void,
         onCancel: @escaping () -> Void
     ) {
-        completion = onSelect
-        cancellation = onCancel
         let window = RegionPanel(
             contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
@@ -30,11 +26,10 @@ final class RegionSelectionController {
             screen: screen, initial: initial, display: display, scale: scale, maxEdge: maxEdge)
         view.onSelect = { [weak self] rect in
             guard let self else { return }
-            let callback = completion
             dismiss()
-            callback?(rect)
+            onSelect(rect)
         }
-        view.onCancel = { [weak self] in self?.cancel() }
+        view.onCancel = onCancel
         window.contentView = view
         self.window = window
         NSApp.unhide(nil)
@@ -43,18 +38,10 @@ final class RegionSelectionController {
         window.makeFirstResponder(view)
     }
 
-    func cancel() {
-        let callback = cancellation
-        dismiss()
-        callback?()
-    }
-
     func dismiss() {
         window?.orderOut(nil)
         window?.close()
         window = nil
-        completion = nil
-        cancellation = nil
     }
 }
 

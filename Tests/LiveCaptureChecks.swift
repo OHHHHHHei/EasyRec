@@ -192,10 +192,10 @@ struct LiveCaptureChecks {
         guard recorder.recoveries.isEmpty else { throw Failure("Saved session still pending") }
         try await checkMovie(size: size, seconds: recorder.duration)
         print("PASS: Cropped live capture, pause, resume and static ending")
-        guard recorder.lastRecording?.lastPathComponent == "Demo.mp4" else {
+        guard let demo = recorder.lastRecording, demo.lastPathComponent == "Demo.mp4" else {
             throw Failure("Custom filename was ignored")
         }
-        try recorder.renameRecording(to: "First take")
+        try recorder.renameRecording(demo, to: "First take")
         guard let first = recorder.lastRecording, recorder.canRecordAgain,
             recorder.recentRecordings.entries.first?.url == first
         else { throw Failure("Missing first take or repeat target") }

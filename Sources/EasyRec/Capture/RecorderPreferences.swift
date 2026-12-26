@@ -37,25 +37,25 @@ struct RecorderPreferences: Equatable {
         case compact = 1280
     }
 
-    var language = AppLanguage.system
+    var language: AppLanguage
     var naming = RecordingName()
-    var quality = Quality.high
-    var stopAfterMinutes = 0
+    var quality: Quality
+    var stopAfterMinutes: Int
 
     func remainingTime(after recorded: TimeInterval) -> TimeInterval? {
         guard stopAfterMinutes > 0 else { return nil }
         return max(0, Double(stopAfterMinutes * 60) - recorded)
     }
 
-    var autoHideToolbar = false
-    var systemAudio = true
-    var microphone = false
-    var showsCursor = true
-    var showMouseClicks = false
-    var showsRegionOutline = false
-    var framesPerSecond = 30
-    var countdownSeconds = 3
-    var microphoneDeviceID = ""
+    var autoHideToolbar: Bool
+    var systemAudio: Bool
+    var microphone: Bool
+    var showsCursor: Bool
+    var showMouseClicks: Bool
+    var showsRegionOutline: Bool
+    var framesPerSecond: Int
+    var countdownSeconds: Int
+    var microphoneDeviceID: String
 
     init(defaults: UserDefaults = .standard) {
         language = AppLanguage.load(from: defaults)
