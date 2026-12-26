@@ -163,7 +163,10 @@ final class RecorderModel: NSObject, ObservableObject {
         }.map { CFUUIDCreateString(nil, $0) as String }
         let proposed = initial ?? rememberedRegions.region(for: displayKey, in: screen.frame.size)
         RecorderWindowController.shared.hide()
-        regionSelector.present(on: screen, initial: proposed) { [weak self] rect in
+        regionSelector.present(
+            on: screen, initial: proposed, display: displayKey,
+            scale: Double(filter.pointPixelScale), maxEdge: preferences.quality.rawValue
+        ) { [weak self] rect in
             guard let self else { return }
             self.filter = filter
             region = rect

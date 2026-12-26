@@ -35,3 +35,43 @@ struct RememberedRegions {
         defaults.set(regions, forKey: Self.regionsKey)
     }
 }
+
+/// Explicitly saved regions are independent of automatic last-selection memory.
+struct SavedRegions {
+    struct Item: Codable, Identifiable {
+        var id: String { name }
+        let name: String
+        let rect: CGRect
+    }
+
+    private let defaults: UserDefaults
+    private let key: String
+    private(set) var items: [Item] {
+        didSet {
+            defaults.set(try? PropertyListEncoder().encode(items), forKey: key)
+        }
+    }
+
+    init(display: String, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        key = "savedRegions.\(display)"
+        items =
+            defaults.data(forKey: key).flatMap {
+                try? PropertyListDecoder().decode([Item].self, from: $0)
+            } ?? []
+    }
+
+    func contains(_ name: String) -> Bool {
+        items.contains { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    mutating func save(_ rect: CGRect, as name: String) {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, !rect.isEmpty, !contains(title) else { return }
+        items.insert(Item(name: title, rect: rect), at: 0)
+    }
+
+    mutating func remove(_ item: Item) {
+        items.removeAll { $0.name == item.name }
+    }
+}
