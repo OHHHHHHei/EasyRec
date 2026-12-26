@@ -6,6 +6,14 @@ final class RecentRecordings: ObservableObject {
         let url: URL
         let duration: TimeInterval?
         var id: URL { url }
+
+        var timeLabel: String? {
+            guard let duration, duration.isFinite else { return nil }
+            let seconds = Int(duration)
+            return seconds >= 3600
+                ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+                : String(format: "%d:%02d", seconds / 60, seconds % 60)
+        }
     }
 
     private static let key = "recentRecordings"
@@ -26,6 +34,12 @@ final class RecentRecordings: ObservableObject {
             defaults.data(forKey: Self.key).flatMap {
                 try? PropertyListDecoder().decode([Entry].self, from: $0)
             } ?? []
+    }
+
+    func matching(_ query: String) -> [Entry] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return entries }
+        return entries.filter { $0.url.lastPathComponent.localizedStandardContains(text) }
     }
 
     func add(_ url: URL, duration: TimeInterval? = nil) {

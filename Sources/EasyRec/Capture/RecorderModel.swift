@@ -568,11 +568,11 @@ final class RecorderModel: NSObject, ObservableObject {
         }
     }
 
-    func renameRecording(to name: String) throws {
-        guard let lastRecording else { return }
-        let renamed = try RecordingFile.rename(lastRecording, to: name)
-        self.lastRecording = renamed
-        recentRecordings.renamed(lastRecording, to: renamed)
+    func renameRecording(_ file: URL? = nil, to name: String) throws {
+        guard let source = file ?? lastRecording else { return }
+        let renamed = try RecordingFile.rename(source, to: name)
+        if lastRecording == source { lastRecording = renamed }
+        recentRecordings.renamed(source, to: renamed)
     }
 
     private func existingRecording(_ file: URL?) -> URL? {

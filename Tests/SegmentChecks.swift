@@ -24,6 +24,15 @@ struct SegmentChecks {
         let first = root.appendingPathComponent("first.mp4")
         let silent = root.appendingPathComponent("silent.mp4")
         let second = root.appendingPathComponent("second.mp4")
+        let info = await RecordingDetails.load(first)
+        precondition(info.resolution == "320 × 180" && (info.bytes ?? 0) > 0)
+        guard let thumbnail = info.thumbnail else { fatalError("No video thumbnail") }
+        precondition(thumbnail.width <= 256 && thumbnail.height <= 144)
+        precondition(abs((info.duration ?? 0) - 1) < 0.1)
+        let missing = await RecordingDetails.load(root.appendingPathComponent("unavailable.mp4"))
+        precondition(missing.bytes == nil && missing.thumbnail == nil)
+        print("PASS: History metadata, bounded video thumbnails and missing files")
+
         let destination = root.appendingPathComponent("joined.mp4")
         try await RecordingSegments.concatenate([first, silent, second], to: destination)
         let asset = AVURLAsset(url: destination)

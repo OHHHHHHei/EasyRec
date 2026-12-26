@@ -9,6 +9,9 @@ struct RecordingActions: View {
 
     var body: some View {
         HStack(spacing: 9) {
+            Image(systemName: "film")
+                .frame(width: 17, height: 14).contentShape(Rectangle())
+                .recordingDrag(url)
             Button(localized("播放", "Play")) { recorder.playRecording() }
             Button(localized("预览", "Preview")) { preview = true }
                 .popover(isPresented: $preview) {
@@ -29,11 +32,17 @@ struct RecordingActions: View {
             }
             Button(localized("重命名", "Rename")) { renaming = true }
                 .popover(isPresented: $renaming) {
-                    RenameRecording(
-                        recorder: recorder, name: url.deletingPathExtension().lastPathComponent)
+                    RenameRecording(recorder: recorder, url: url)
                 }
             Button(localized("文件", "Finder")) { recorder.revealRecording() }
                 .help(localized("在 Finder 中显示", "Show in Finder"))
+            Button {
+                RecordingLibraryWindow.shared.show(recorder)
+            } label: {
+                Image(systemName: "clock.arrow.circlepath")
+            }
+            .accessibilityLabel(localized("最近录制", "Recent Recordings"))
+            .help(localized("管理最近录制", "Manage recent recordings"))
         }
         .buttonStyle(.plain)
         .foregroundStyle(RecorderAppearance.selectionColor)
@@ -41,11 +50,18 @@ struct RecordingActions: View {
     }
 }
 
-private struct RenameRecording: View {
+struct RenameRecording: View {
     @ObservedObject var recorder: RecorderModel
-    @ViewState var name: String
+    let url: URL
+    @ViewState private var name: String
     @Environment(\.dismiss) private var dismiss
     @ViewState private var error: String?
+
+    init(recorder: RecorderModel, url: URL) {
+        self.recorder = recorder
+        self.url = url
+        _name = ViewState(initialValue: url.deletingPathExtension().lastPathComponent)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -66,7 +82,7 @@ private struct RenameRecording: View {
 
     private func save() {
         do {
-            try recorder.renameRecording(to: name)
+            try recorder.renameRecording(url, to: name)
             dismiss()
         } catch {
             self.error = error.localizedDescription
