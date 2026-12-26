@@ -92,7 +92,7 @@ Microphone settings are also available by right-clicking the microphone tile. Th
 
 Choose **System**, **简体中文** or **English** under **General → Language**. System dialogs follow macOS.
 
-After saving, **Again** or the start shortcut records a new file using the previous target and crop in this session. If the window closed or access expired, select the source again. The menu bar’s **Recent Recordings** lists the last ten files with playback, copy and Finder actions. Clearing the list keeps the videos on disk.
+After saving, **Again** or the start shortcut records a new file using the previous target and crop in this session. If the window closed or access expired, select the source again. Open **Recent Recordings → Manage Recordings…** in the menu bar or click the clock after saving. Search the last ten filenames and check thumbnails, duration, dimensions and file size. Click the play icon to preview or trim any available recording. The ··· menu offers playback, rename, copy, Finder and removal. Drag a thumbnail or the filmstrip on the toolbar to share a file with another app. Removing an entry or clearing history leaves the MP4 on disk.
 
 When joining segments, the toolbar and menu bar show export progress. If saving fails, choose **Retry Save** before quitting or starting another recording. You can change the save folder first. If you restart EasyRec, open **Unfinished Recordings** in the menu bar to recover readable parts to the current save folder. Forgetting an entry leaves the files on disk. An interrupted file that never finished writing may be unreadable. This list tracks sessions started with recovery support.
 

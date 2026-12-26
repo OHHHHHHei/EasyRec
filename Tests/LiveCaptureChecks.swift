@@ -215,6 +215,15 @@ struct LiveCaptureChecks {
             recorder.recentRecordings.entries.first?.url == copy
         else { throw Failure("Trim did not preserve the original and index the new copy") }
         print("PASS: Custom filename, widescreen crop and trimmed copy")
+        try recorder.renameRecording(first, to: "Meeting")
+        guard let original = recorder.recentRecordings.matching("meeting").first?.url,
+            recorder.lastRecording == copy, original.lastPathComponent == "Meeting.mp4"
+        else { throw Failure("Renaming history changed the latest take") }
+        let details = await RecordingDetails.load(original)
+        guard details.thumbnail != nil, details.resolution == size.dimensions,
+            let duration = details.duration, duration > 3, (details.bytes ?? 0) > 0
+        else { throw Failure("Missing details for the renamed original") }
+        print("PASS: Renamed an older take, loaded its thumbnail and preserved the latest copy")
     }
 
     static func checkMovie(size: CaptureGeometry, seconds: Double) async throws {

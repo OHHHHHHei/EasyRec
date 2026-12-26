@@ -52,3 +52,7 @@ The deployment target is macOS 15. The toolbar uses the macOS 26 glass API when 
 ### Recording presets and regions
 
 `RecordingPreset` groups capture preferences. Both the menu bar and settings apply it through the same property. `RegionSizing` maps output pixels to screen points with the active display scale and quality limit. `SavedRegions` stores named rectangles independently of the last automatic selection. `RecordingOutline` draws click-through strips outside the confirmed crop during recording and pause.
+
+### Local recording library
+
+`RecordingLibrary` and the menu bar share the ten entries in `RecentRecordings`. Only URLs and durations are persisted. `RecordingDetails` reads size and video metadata and requests a small thumbnail on demand. Renaming an older recording preserves the active toolbar result. Trimming writes a separate file. Clearing history affects only the index.
