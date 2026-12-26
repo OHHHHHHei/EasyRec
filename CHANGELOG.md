@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 — 2026-12-26
 
 - Reduce brief audio dropouts at microphone changes and pause/resume joins. Keep muted intervals silent and preserve video timing.
 
