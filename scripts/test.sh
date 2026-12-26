@@ -36,3 +36,5 @@ swiftc Sources/EasyRec/App/AppLanguage.swift Sources/EasyRec/Capture/RecorderPre
     Sources/EasyRec/Capture/RecordingHealth.swift Tests/RecordingHealthChecks.swift \
     -o build/recording-health-checks
 build/recording-health-checks
+swiftc Sources/EasyRec/App/ReleaseInfo.swift Tests/ReleaseInfoChecks.swift -o build/release-info-checks
+build/release-info-checks

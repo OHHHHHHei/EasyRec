@@ -22,7 +22,7 @@ EasyRec keeps everyday screen recording close at hand. Choose a screen or window
 - A remembered save folder, automatic filenames, and quick playback or Finder access.
 - A menu bar timer and controls for pausing, muting and stopping while the toolbar is hidden.
 
-Recordings stay on your Mac. The app has no account service, analytics, or upload feature.
+Recordings stay on your Mac. The app has no account service, analytics, or upload feature. **General → Check for Updates** contacts GitHub only when you click it. If a newer version is available, open the release notes or download its installer yourself.
 
 ## Download and install
 
@@ -54,13 +54,14 @@ The local development build is not Developer ID signed or notarized. For univers
 3. Click **Record**, then **Stop** when you are done.
 4. Click **Preview** for inline playback, **Play** for your default player or **Finder** to locate the file. **Copy** puts the MP4 file on the clipboard. **Rename** changes its name without overwriting other files.
 
-The gear opens three tabs.
+The gear opens four tabs.
 
 | Tab | Controls |
 | --- | --- |
-| Record | Presets, quality, frame rate, countdown, auto-stop, cursor, click highlights and region tools |
-| Mic | Input device and level test |
-| General | Language, automatic hiding, remembered regions, global shortcuts, file naming and save folder |
+| Record | Presets, quality, frame rate, countdown and auto-stop |
+| Sound | System and microphone switches, input device and level test |
+| Screen | Auto-hide, cursor, click highlights, region memory, outline and selection |
+| General | Language, global shortcuts, file naming, save folder and update check |
 
 Choose a preset in **Record** or the menu bar before you start. **Meeting** uses both audio sources at 30 fps with a 1920 px limit. **Tutorial** adds a three-second countdown and click highlights. **High Quality** requests 60 fps up to 3840 px with system audio, the microphone off and a three-second countdown. All three hide the toolbar while recording. Use the sliders beside the preset to save, replace or delete your own combinations. Your input device, save folder and naming rules stay the same.
 
@@ -88,6 +89,8 @@ Enable the microphone before recording to mute or restore it from the toolbar or
 
 By default **Command-Shift-R** starts or stops recording and cancels a countdown, **Command-Shift-E** toggles the toolbar, **Command-Shift-P** pauses or resumes, and **Command-Shift-M** mutes or restores an enabled microphone. During recording, bars below System and Mic show the live input levels. Edit or reset these bindings under **Settings → General → Global Shortcuts** and click **Save**. If a combination is duplicated or unavailable, the previous bindings stay active.
 
+EasyRec keeps the same microphone for each recording, even when using System Default. If it disconnects, the toolbar and menu bar warn you and recording continues muted. After reconnecting the same device, click the muted microphone or press **Command-Shift-M** to resume audio.
+
 Microphone settings are also available by right-clicking the microphone tile. The level test starts only after you request it, never saves or plays audio, and stops when its popover closes. Microphone access is requested for recording or an explicit input test. macOS handles screen-sharing selection and any required permissions. Settings apply to the next recording.
 
 Choose **System**, **简体中文** or **English** under **General → Language**. System dialogs follow macOS.
@@ -96,7 +99,7 @@ After saving, **Again** or the start shortcut records a new file using the previ
 
 When joining segments, the toolbar and menu bar show export progress. If saving fails, choose **Retry Save** before quitting or starting another recording. You can change the save folder first. If you restart EasyRec, open **Unfinished Recordings** in the menu bar to recover readable parts to the current save folder. Forgetting an entry leaves the files on disk. An interrupted file that never finished writing may be unreadable. This list tracks sessions started with recovery support.
 
-**General → Save Folder** shows free space. Below 1 GB the toolbar and menu bar warn you. Recording continues until you stop it or reach the time limit.
+**General → Save Folder** shows free space. After five active seconds and the first file writes, the toolbar and menu bar estimate remaining time from the average recording rate, free space and any auto-stop limit. This allows room to export a copy. Actual time varies with the picture and other disk activity. Below 1 GB, a warning takes priority. The estimate itself never stops recording.
 
 ## Development
 

@@ -43,7 +43,7 @@ The model is main-actor isolated. System delegates enter the main actor and comp
 
 Recordings are saved directly in the chosen directory, with timestamp-based names and a numeric suffix if a filename already exists. The chosen directory is stored in UserDefaults. Existing preferences and the bundle identity remain stable across this cleanup.
 
-The macOS picker manages screen-sharing selection. Microphone permission is requested when recording with the microphone enabled or when testing the input level. There is no network client, account layer, or telemetry pipeline in the application.
+The macOS picker manages screen-sharing selection. Microphone permission is requested when recording with the microphone enabled or when testing the input level. The only network request is a user-initiated lookup of the latest GitHub release in General. `ReleaseInfo` compares the stable tag with the bundled version and links to the published installer if present. Downloads and installation are manual. The request includes no recording data.
 
 ## Appearance and compatibility
 
@@ -56,3 +56,7 @@ The deployment target is macOS 15. The toolbar uses the macOS 26 glass API when 
 ### Local recording library
 
 `RecordingLibrary` and the menu bar share the ten entries in `RecentRecordings`. Only URLs and durations are persisted. `RecordingDetails` reads size and video metadata and requests a small thumbnail on demand. Renaming an older recording preserves the active toolbar result. Trimming writes a separate file. Clearing history affects only the index.
+
+### Recording status
+
+`RecordingEstimate` divides the available recording budget by the average bytes per active second. It reserves room for existing segments and their final export, and caps the estimate at the remaining auto-stop interval. `RecordingMicrophone` pins the input ID for one take. A disconnect notification for that input mutes capture and closes an active microphone segment. Reconnecting the same device enables manual unmute.

@@ -18,6 +18,10 @@ The capture check loads a saved preset and named region in a second process. It 
 
 After recording two videos, open Manage Recordings, search part of a filename, rename the older video and export a trimmed copy. Drag a thumbnail and the toolbar filmstrip to a receiving app. Move a file outside EasyRec and refresh. Confirm it is unavailable and removable. Clear the list and verify the videos remain on disk.
 
+Record for more than five seconds with auto-stop set. Check the time estimate during motion and pause. Disconnect the selected input during recording and when paused. Reconnect the same device, confirm that it stays muted, then unmute. On the next take, check that System Default follows the current input again.
+
+Open all four settings tabs in both languages. Check for Updates should contact GitHub only on button press. Check the current-version message, the download and release links for an older build, and the retry and GitHub link when offline. The automated release checks use local fixtures.
+
 Region checks cover reverse drags, movement, resizing, minimum size and clipping to screen-local bounds. Manually check region selection on Retina and secondary displays, including Escape cancellation. Region capture uses the system sharing picker followed by a crop overlay on the selected display, and requires macOS 15.2 or newer. In microphone settings, test the default and an external input, close the popover to stop metering, then disconnect the selected device: the app should ask for a new device rather than silently recording another input.
 
 The application build checks compilation and bundle packaging. Neither command proves that macOS permissions, recorded audio, or file playback work.
