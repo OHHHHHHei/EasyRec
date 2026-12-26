@@ -11,6 +11,8 @@ private struct Failure: Error, CustomStringConvertible {
 @MainActor
 private final class TestPattern: NSView {
     var position: CGFloat = 0
+    var borders: [CGRect] = []
+    override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
         bounds.insetBy(dx: 8, dy: 0).clip()
@@ -18,6 +20,8 @@ private final class TestPattern: NSView {
         bounds.fill()
         NSColor.white.setFill()
         NSRect(x: position, y: 0, width: 40, height: bounds.height).fill()
+        NSColor.red.setFill()
+        for edge in borders { edge.fill() }
     }
 
     func animate() async throws {
@@ -117,24 +121,47 @@ struct LiveCaptureChecks {
         panel.display()
         try await Task.sleep(for: .milliseconds(200))
         let content = try await SCShareableContent.currentProcess
-        guard let window = content.windows.first(where: {
-            $0.windowID == CGWindowID(panel.windowNumber) && $0.owningApplication?.processID == getpid()
-        }) else { throw Failure("WindowServer did not return the test panel") }
+        guard
+            let window = content.windows.first(where: {
+                $0.windowID == CGWindowID(panel.windowNumber)
+                    && $0.owningApplication?.processID == getpid()
+            })
+        else { throw Failure("WindowServer did not return the test panel") }
 
         var settings = RecorderPreferences()
-        settings.microphone = false
-        settings.systemAudio = false
-        settings.showsCursor = false
-        settings.countdownSeconds = 0
-        settings.stopAfterMinutes = 0
-        settings.autoHideToolbar = false
+        let silent = RecordingPreset(
+            quality: .standard, systemAudio: false, microphone: false, showsCursor: false,
+            autoHideToolbar: false)
+        let displayID = "Test Display"
+        let scale = Double(SCContentFilter(desktopIndependentWindow: window).pointPixelScale)
+        let sizing = RegionSizing(
+            bounds: pattern.bounds, scale: scale, maxEdge: silent.quality.rawValue)
+        let requested = CaptureGeometry(width: Int(384 * scale), height: Int(216 * scale))
+        if mode == "record" {
+            recorder.savedPresets.save(silent, as: "Silent")
+            guard let rect = sizing.region(requested, around: .zero) else {
+                throw Failure("Precise crop unavailable")
+            }
+            var saved = SavedRegions(display: displayID)
+            saved.save(rect, as: "Demo")
+        }
+        guard let preset = recorder.savedPresets.named("Silent"), preset.options == silent,
+            let crop = SavedRegions(display: displayID).items.first?.rect
+        else { throw Failure("Missing saved crop or preset") }
+        settings.preset = preset.options
         settings.naming = RecordingName(prefix: "Demo", dateStyle: .none)
         recorder.preferences = settings
-        let crop = CaptureRegion.centered(
-            CGRect(x: 20, y: 10, width: 384, height: 240), aspect: .widescreen, in: pattern.bounds)
         recorder.selectTestWindow(window, crop: crop)
-        guard let size = recorder.targetPixelSize else { throw Failure("Missing crop size") }
-        guard size.width * 9 == size.height * 16 else { throw Failure("Expected 16:9") }
+        guard let size = recorder.targetPixelSize, size == requested else {
+            throw Failure("Incorrect exact output size")
+        }
+        // Paint the outline into our test source instead of showing real overlay panels.
+        pattern.borders = OutlineGeometry.edges(of: crop, on: pattern.bounds).map { edge in
+            CGRect(
+                x: edge.minX, y: pattern.bounds.height - edge.maxY, width: edge.width,
+                height: edge.height)
+        }
+        print("PASS: Loaded a custom preset and exact region for \(mode)")
         let motion = Task { try await pattern.animate() }
         await recorder.start()
         try await wait(for: .recording)
