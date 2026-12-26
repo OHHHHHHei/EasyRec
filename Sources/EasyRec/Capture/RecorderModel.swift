@@ -59,6 +59,7 @@ final class RecorderModel: NSObject, ObservableObject {
     private var output: SCRecordingOutput?
     private var segments: RecordingSegments?
     @Published private(set) var space: RecordingSpace?
+    private var nextSpaceCheck: TimeInterval = 0
     @Published private(set) var recoveries = PendingRecording.load() {
         didSet { PendingRecording.save(recoveries) }
     }
@@ -114,6 +115,7 @@ final class RecorderModel: NSObject, ObservableObject {
         guard canPause, let space else { return nil }
         return RecordingEstimate(
             elapsed: duration, written: fileBytes, free: space.bytes,
+            audioTracks: (preferences.systemAudio ? 1 : 0) + (sessionMicrophone == nil ? 0 : 1),
             stopIn: preferences.remainingTime(after: duration))
     }
     var selectedTarget: CaptureTargetKind? {
@@ -539,6 +541,7 @@ extension RecorderModel {
     }
 
     func refreshSpace() async {
+        nextSpaceCheck = ProcessInfo.processInfo.systemUptime + 10
         let directory = outputDirectory
         let latest = await RecordingSpace.read(in: directory)
         if directory == outputDirectory, latest != space { space = latest }
@@ -755,21 +758,20 @@ extension RecorderModel: SCRecordingOutputDelegate {
             phase = .recording
             activeTime.resume(at: ProcessInfo.processInfo.systemUptime)
             progressTask = Task { @MainActor [weak self] in
-                var nextSpaceCheck = ProcessInfo.processInfo.systemUptime + 10
                 while !Task.isCancelled {
                     guard let self, let output else { return }
                     fileBytes = (segments?.bytes ?? 0) + output.recordedFileSize
                     // A static screen may deliver no new frames. Time the active session
                     // independently of the timestamp of the last encoded sample.
-                    let elapsed = activeTime.elapsed(at: ProcessInfo.processInfo.systemUptime)
+                    let now = ProcessInfo.processInfo.systemUptime
+                    let elapsed = activeTime.elapsed(at: now)
                     duration = elapsed
                     let remaining = preferences.remainingTime(after: elapsed)
                     if remaining == 0 && phase == .recording {
                         await stop()
                         return
                     }
-                    if ProcessInfo.processInfo.systemUptime >= nextSpaceCheck {
-                        nextSpaceCheck = ProcessInfo.processInfo.systemUptime + 10
+                    if now >= nextSpaceCheck {
                         Task { await self.refreshSpace() }
                     }
                     let delay = min(1, max(0.1, remaining ?? 1))

@@ -3,12 +3,14 @@ import Foundation
 struct RecordingEstimate {
     let seconds: TimeInterval
 
-    init?(elapsed: TimeInterval, written: Int, free: Int64, stopIn: TimeInterval?) {
+    init?(elapsed: TimeInterval, written: Int, free: Int64, audioTracks: Int, stopIn: TimeInterval?)
+    {
         guard elapsed >= 5, written > 0 else { return nil }
-        // Free space already excludes the saved parts. Reserve their final copy
-        // and allow for both a source and an export copy of future footage.
-        let available = max(0, Double(free) - Double(written)) / 2
-        let rate = Double(written) / elapsed
+        // Budget temporary lossless audio at its uncompressed 48 kHz stereo, 16-bit rate.
+        // Free space excludes existing parts, but the export still needs a copy.
+        let audioRate = Double(audioTracks) * 48_000 * 2 * 2
+        let available = max(0, Double(free) - Double(written) - audioRate * elapsed)
+        let rate = 2 * Double(written) / elapsed + audioRate
         seconds = min(available / rate, stopIn ?? .infinity)
     }
 

@@ -17,6 +17,13 @@ struct RegionSizing {
             width: rect.width, height: rect.height, scale: scale, maxEdge: Double(maxEdge))
     }
 
+    // A capped output size can describe a larger source area. Applying the
+    // prefilled dimensions should not reinterpret them as a new crop.
+    func editedRegion(_ pixels: CaptureGeometry, around selection: CGRect) -> CGRect? {
+        if !selection.isEmpty, pixels == output(for: selection) { return selection }
+        return region(pixels, around: selection)
+    }
+
     func region(_ pixels: CaptureGeometry, around selection: CGRect) -> CGRect? {
         guard pixels.width.isMultiple(of: 2), pixels.height.isMultiple(of: 2),
             pixels.width >= minimum, pixels.height >= minimum,

@@ -48,7 +48,7 @@ struct RegionTools: View {
 
     private var requested: CGRect? {
         guard let w = Int(width), let h = Int(height) else { return nil }
-        return sizing.region(CaptureGeometry(width: w, height: h), around: selection)
+        return sizing.editedRegion(CaptureGeometry(width: w, height: h), around: selection)
     }
 
     private var dimensions: some View {
@@ -85,7 +85,7 @@ struct RegionTools: View {
     }
 
     private func applySize() {
-        if let requested { apply(requested) }
+        if let requested { apply(requested == selection ? nil : requested) }
     }
 
     private var title: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }

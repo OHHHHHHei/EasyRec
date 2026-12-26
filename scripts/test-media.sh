@@ -112,16 +112,17 @@ for path in exports:
     assert max(map(abs, pcm[160000:165000])) > 500, path
 print("PASS: 12 consecutive exports preserve the tone, intentional pause and restart timing")
 
-ending = root / "ending-joined.mp4"
-pcm = decode(ending)
-assert len(pcm) >= 3500*48 and longest_gap(pcm[:3498*48]) < 5, "Truncated microphone tail"
-frames = subprocess.check_output([
-    "ffmpeg", "-v", "error", "-xerror", "-i", str(ending), "-vf", "fps=30,scale=1:1",
-    "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
-])
-assert len(frames) == 105 * 3
-assert all(g > r and g > b for r, g, b in zip(frames[::3], frames[1::3], frames[2::3]))
-print("PASS: Long audio tails and held frames survive both the joins and the final frame")
+for name, ms, fps in [("ending-single.mp4", 1250, 60), ("ending-joined.mp4", 3500, 30)]:
+    path = root / name
+    pcm = decode(path)
+    assert len(pcm) >= ms*48 and longest_gap(pcm[:(ms-2)*48]) < 5, (name, "Truncated microphone tail")
+    frames = subprocess.check_output([
+        "ffmpeg", "-v", "error", "-xerror", "-i", str(path), "-vf", f"fps={fps},scale=1:1",
+        "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+    ])
+    assert len(frames) == ms * fps // 1000 * 3, (name, "Truncated video tail", len(frames) // 3)
+    assert all(g > r and g > b for r, g, b in zip(frames[::3], frames[1::3], frames[2::3])), name
+print("PASS: Single and joined recordings retain the picture and audio to the last frame")
 
 for name, expected in [("saved-30-1.mp4", 3), ("saved-30-2.mp4", 6), ("saved-60-2.mp4", 6)]:
     path = pathlib.Path(sys.argv[1]) / name

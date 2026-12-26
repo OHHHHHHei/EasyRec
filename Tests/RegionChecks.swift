@@ -88,7 +88,19 @@ struct RegionChecks {
         }
         let compact = RegionSizing(bounds: bounds, scale: 2, maxEdge: 1280)
         precondition(compact.region(fullHD, around: .zero) == nil)
-        precondition(compact.output(for: centered) == CaptureGeometry(width: 1280, height: 720))
+        let hd = CaptureGeometry(width: 1280, height: 720)
+        precondition(compact.output(for: centered) == hd)
+        for cap in [1280, 1920, 3840] {
+            let sizing = RegionSizing(bounds: bounds, scale: 2, maxEdge: cap)
+            let displayed = sizing.output(for: centered)!
+            precondition(sizing.editedRegion(displayed, around: centered) == centered)
+        }
+        let smaller = CGRect(x: 400, y: 270, width: 640, height: 360)
+        precondition(compact.region(hd, around: centered) == smaller)
+        precondition(compact.editedRegion(hd, around: .zero) == smaller)
+        precondition(retina.editedRegion(hd, around: centered) == smaller)
+        precondition(compact.editedRegion(fullHD, around: centered) == nil)
+        print("PASS: Unchanged dimensions keep the crop while explicit presets and edits resize it")
         let standard = RegionSizing(bounds: bounds, scale: 1, maxEdge: 3840)
         precondition(!standard.presets.contains(fullHD) && retina.presets.contains(fullHD))
         let fractional = RegionSizing(bounds: bounds, scale: Double(Float(1.2)), maxEdge: 1920)
