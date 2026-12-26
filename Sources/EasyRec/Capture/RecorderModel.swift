@@ -42,7 +42,9 @@ final class RecorderModel: NSObject, ObservableObject {
         }
     }
     @Published private(set) var countdownRemaining = 0
-    @Published private(set) var isMicrophoneMuted = false
+    @Published private var sessionMicrophone: RecordingMicrophone?
+    var isMicrophoneMuted: Bool { sessionMicrophone?.isMuted == true }
+    var microphoneNotice: RecordingMicrophone.Notice? { sessionMicrophone?.notice }
     private var countdownTask: Task<Void, Error>?
 
     @Published private(set) var filter: SCContentFilter?
@@ -82,6 +84,12 @@ final class RecorderModel: NSObject, ObservableObject {
         }
         super.init()
         SCContentSharingPicker.shared.add(self)
+        for event in [
+            AVCaptureDevice.wasDisconnectedNotification, AVCaptureDevice.wasConnectedNotification,
+        ] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(inputChanged(_:)), name: event, object: nil)
+        }
     }
 
     var canStart: Bool { phase == .idle && filter != nil }
@@ -100,9 +108,14 @@ final class RecorderModel: NSObject, ObservableObject {
         return localized(
             "正在合成 · \(Int(exportProgress * 100))%", "Exporting · \(Int(exportProgress * 100))%")
     }
-    var canToggleMicrophone: Bool { preferences.microphone && canPause }
-    private var microphoneAvailable: Bool {
-        MicrophoneMonitor.device(id: preferences.microphoneDeviceID) != nil
+    var canToggleMicrophone: Bool {
+        sessionMicrophone != nil && canPause && microphoneNotice != .disconnected
+    }
+    var recordingEstimate: RecordingEstimate? {
+        guard canPause, let space else { return nil }
+        return RecordingEstimate(
+            elapsed: duration, written: fileBytes, free: space.bytes,
+            stopIn: preferences.remainingTime(after: duration))
     }
     var selectedTarget: CaptureTargetKind? {
         filter.map { region != nil ? .region : $0.style == .display ? .display : .window }
@@ -298,6 +311,7 @@ final class RecorderModel: NSObject, ObservableObject {
                 at: outputDirectory, withIntermediateDirectories: true)
 
             await refreshSpace()
+            var microphone: RecordingMicrophone?
             if preferences.microphone {
                 if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
                     phase = .requestingMicrophone
@@ -305,7 +319,10 @@ final class RecorderModel: NSObject, ObservableObject {
                 let allowed = await AVCaptureDevice.requestAccess(for: .audio)
                 phase = .starting
                 guard allowed else { throw CaptureError.microphoneDenied }
-                guard microphoneAvailable else { throw CaptureError.microphoneUnavailable }
+                guard let device = MicrophoneMonitor.device(id: preferences.microphoneDeviceID),
+                    device.isConnected
+                else { throw CaptureError.microphoneUnavailable }
+                microphone = RecordingMicrophone(deviceID: device.uniqueID)
             }
             if preferences.countdownSeconds > 0 {
                 phase = .countdown
@@ -326,6 +343,7 @@ final class RecorderModel: NSObject, ObservableObject {
                 destination: nextRecordingURL(), framesPerSecond: preferences.framesPerSecond)
             segments = try RecordingSegments(
                 destination: item.destination, framesPerSecond: item.framesPerSecond)
+            sessionMicrophone = microphone
             recoveries = [item] + recoveries.filter { $0.id != item.id }
             lastTarget = nil
             lastRecording = nil
@@ -353,17 +371,16 @@ final class RecorderModel: NSObject, ObservableObject {
         if !switchingMicrophone { phase = .starting }
         var startingStream: SCStream?
         do {
-            if preferences.microphone && !isMicrophoneMuted && !microphoneAvailable {
+            if let mic = sessionMicrophone, !mic.isMuted,
+                MicrophoneMonitor.device(id: mic.deviceID)?.isConnected != true
+            {
                 guard !segments.files.isEmpty else { throw CaptureError.microphoneUnavailable }
-                isMicrophoneMuted = true
-                issue = localized(
-                    "所选麦克风不可用，已保持静音。请重新连接后再打开麦克风。",
-                    "Microphone unavailable. Recording stays muted until you reconnect and unmute it."
-                )
+                await microphoneConnectionChanged(id: mic.deviceID, connected: false)
             }
             guard let size = targetPixelSize else { throw CaptureError.invalidSize }
             let configuration = preferences.recordingConfiguration(
-                size: size, region: region, muted: isMicrophoneMuted)
+                size: size, region: region, muted: isMicrophoneMuted,
+                sessionDeviceID: sessionMicrophone?.deviceID)
 
             let recordingConfiguration = SCRecordingOutputConfiguration()
             recordingConfiguration.outputURL = segments.nextURL
@@ -396,21 +413,36 @@ final class RecorderModel: NSObject, ObservableObject {
         }
     }
 
+    @objc private nonisolated func inputChanged(_ notification: Notification) {
+        guard let device = notification.object as? AVCaptureDevice else { return }
+        let id = device.uniqueID
+        let connected = notification.name == AVCaptureDevice.wasConnectedNotification
+        Task { @MainActor [weak self] in
+            await self?.microphoneConnectionChanged(id: id, connected: connected)
+        }
+    }
+
+    func microphoneConnectionChanged(id: String, connected: Bool) async {
+        guard sessionMicrophone?.deviceID == id else { return }
+        let wasEnabled = sessionMicrophone?.connectionChanged(id: id, connected: connected)
+        if wasEnabled == true && phase == .recording {
+            await stopSegment(for: .switchingMicrophone)
+        }
+    }
+
     func toggleMicrophoneMute() async {
-        guard canToggleMicrophone else { return }
-        if isMicrophoneMuted && !microphoneAvailable {
-            issue = localized(
-                "所选麦克风不可用，已保持静音。请重新连接后再打开麦克风。",
-                "Microphone unavailable. Recording stays muted until you reconnect and unmute it.")
+        guard canToggleMicrophone, let mic = sessionMicrophone else { return }
+        if mic.isMuted && MicrophoneMonitor.device(id: mic.deviceID)?.isConnected != true {
+            await microphoneConnectionChanged(id: mic.deviceID, connected: false)
             return
         }
         issue = nil
-        if phase == .paused {
-            isMicrophoneMuted.toggle()
-        } else {
+        sessionMicrophone?.toggleMute()
+        if phase == .recording {
             // SCStream.updateConfiguration ends an attached SCRecordingOutput.
             // Close this segment first, then resume with the new microphone state.
             await stopSegment(for: .switchingMicrophone)
+            if phase == .stopFailed { sessionMicrophone = mic }
         }
     }
 
@@ -618,7 +650,7 @@ final class RecorderModel: NSObject, ObservableObject {
         RecorderWindowController.shared.restoreAfterRecording()
         clearCapture()
         segments = nil
-        isMicrophoneMuted = false
+        sessionMicrophone = nil
         failedRecordingIssue = nil
         phase = .idle
     }
@@ -759,7 +791,6 @@ extension RecorderModel: SCRecordingOutputDelegate {
             case .pausing:
                 phase = .paused
             case .switchingMicrophone:
-                isMicrophoneMuted.toggle()
                 await startSegment()
             default:
                 await finishRecording()

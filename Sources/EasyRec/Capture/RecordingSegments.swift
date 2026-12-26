@@ -60,8 +60,9 @@ final class RecordingSegments {
             let range = try await video.load(.timeRange)
             if Self.staticTail(in: video, range: range, frame: frameDuration) != nil {
                 // Remux the edit duration into the samples without re-encoding the recording.
-                guard let exporter = AVAssetExportSession(
-                    asset: asset, presetName: AVAssetExportPresetPassthrough)
+                guard
+                    let exporter = AVAssetExportSession(
+                        asset: asset, presetName: AVAssetExportPresetPassthrough)
                 else { throw SegmentError.exportUnavailable }
                 try await Self.export(exporter, to: destination, progress: progress)
                 try? FileManager.default.removeItem(at: files[0])
@@ -81,17 +82,20 @@ final class RecordingSegments {
     // ScreenCaptureKit can hold the last frame using only the MP4 edit list.
     // Compare the encoded span with the track duration, allowing one frame of rounding.
     private static func staticTail(
-        in track: AVAssetTrack, range: CMTimeRange, frame: CMTime
+        in track: AVAssetTrack, range: CMTimeRange, frame: CMTime, fixedFrameRate: Bool = false
     ) -> CMTimeRange? {
         guard let first = track.makeSampleCursorAtFirstSampleInDecodeOrder(),
             let last = track.makeSampleCursorAtLastSampleInDecodeOrder()
         else { return nil }
         let encoded = last.decodeTimeStamp - first.decodeTimeStamp + last.currentSampleDuration
-        guard range.duration - encoded > frame else { return nil }
+        // A fixed-rate compositor stops at the last presentation timestamp, even
+        // when that sample has a long duration. Pin its picture at the end too.
+        guard fixedFrameRate || range.duration - encoded > frame else { return nil }
 
         // H.264 can decode frames out of presentation order. Use the last visible frame.
         last.stepInPresentationOrder(byCount: Int64.max)
         let start = range.start + (last.presentationTimeStamp - first.presentationTimeStamp)
+        guard range.end - start > frame else { return nil }
         return CMTimeRange(start: start, duration: frame)
     }
 
@@ -107,8 +111,7 @@ final class RecordingSegments {
                 withMediaType: .video,
                 preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw SegmentError.noVideo }
-        var audioTracks: [AVMutableCompositionTrack] = []
-        var previousAudioCount = 0
+        var parts: [AudioJoin.Part] = []
         var cursor = CMTime.zero
         var holdsLastFrame = false
         for (part, file) in files.enumerated() {
@@ -123,49 +126,57 @@ final class RecordingSegments {
             if cursor == .zero {
                 video.preferredTransform = try await sourceVideo.load(.preferredTransform)
             }
-            try video.insertTimeRange(range, of: sourceVideo, at: cursor)
-            // The next segment pins each interior boundary. Pin the final boundary too,
-            // otherwise the video compositor can stop at the last changed frame.
-            if part == files.count - 1,
-                let frame = staticTail(in: sourceVideo, range: range, frame: frameDuration)
+            // A static screen can stop delivering frames before the microphone stops.
+            // Keep the final picture over that audio, allowing a frame for rounding.
+            var tracks: [AudioJoin.Source] = []
+            var end = range.end
+            for track in try await asset.loadTracks(withMediaType: .audio) {
+                let audio = try await track.load(.timeRange)
+                tracks.append(AudioJoin.Source(track: track, range: audio))
+                end = max(end, audio.end)
+            }
+            let extend = end - range.end > frameDuration
+            let timeline = extend ? CMTimeRange(start: range.start, end: end) : range
+            try video.insertTimeRange(timeline, of: sourceVideo, at: cursor)
+            if part == files.count - 1 || extend,
+                let frame = staticTail(
+                    in: sourceVideo, range: timeline, frame: frameDuration,
+                    fixedFrameRate: holdsLastFrame || extend)
             {
                 holdsLastFrame = true
-                let at = cursor + range.duration - frame.duration
+                let at = cursor + timeline.duration - frame.duration
                 video.removeTimeRange(CMTimeRange(start: at, duration: frame.duration))
                 try video.insertTimeRange(frame, of: sourceVideo, at: at)
             }
-            let sources = try await asset.loadTracks(withMediaType: .audio)
-            for (index, sourceAudio) in sources.enumerated() {
-                if index == audioTracks.count {
-                    guard
-                        let track = composition.addMutableTrack(
-                            withMediaType: .audio,
-                            preferredTrackID: kCMPersistentTrackID_Invalid)
-                    else { throw SegmentError.exportUnavailable }
-                    audioTracks.append(track)
-                }
-                try await AudioJoin.insert(
-                    sourceAudio, from: asset, video: range, into: audioTracks[index],
-                    at: cursor, adjacent: index < previousAudioCount,
-                    isLast: part == files.count - 1)
+            parts.append(
+                AudioJoin.Part(asset: asset, tracks: tracks, video: timeline, start: cursor))
+            cursor = cursor + timeline.duration
+        }
+
+        var temporaryAudio: [URL] = []
+        defer { for url in temporaryAudio { try? FileManager.default.removeItem(at: url) } }
+        let trackCount = parts.map { $0.tracks.count }.max() ?? 0
+        let audioShare = trackCount == 0 ? 0.0 : 0.15
+        for index in 0..<trackCount {
+            let url = destination.deletingLastPathComponent()
+                .appendingPathComponent(".EasyRec-\(UUID().uuidString).m4a")
+            temporaryAudio.append(url)
+            try await AudioJoin.render(parts, track: index, to: url) { fraction in
+                progress(audioShare * (Double(index) + fraction) / Double(trackCount))
             }
-            previousAudioCount = sources.count
-            cursor = cursor + range.duration
+            let audio = AVURLAsset(url: url)
+            guard let source = try await audio.loadTracks(withMediaType: .audio).first,
+                let track = composition.addMutableTrack(
+                    withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+            else { throw SegmentError.exportUnavailable }
+            let range = try await source.load(.timeRange)
+            try track.insertTimeRange(range, of: source, at: .zero)
         }
         guard
             let exporter = AVAssetExportSession(
                 asset: composition, presetName: AVAssetExportPresetHighestQuality)
         else {
             throw SegmentError.exportUnavailable
-        }
-        // Render a silent interval into the single audio track. Some decoders
-        // repeat the previous audio when a gap is represented only by MP4 edits.
-        if audioTracks.count == 1 && audioTracks[0].segments.contains(where: { $0.isEmpty }) {
-            let mix = AVMutableAudioMix()
-            let parameters = AVMutableAudioMixInputParameters(track: audioTracks[0])
-            parameters.setVolume(1, at: .zero)
-            mix.inputParameters = [parameters]
-            exporter.audioMix = mix
         }
         // Re-encode joins to avoid compressed samples leaking across pause boundaries.
         // With a static tail, source timestamps can stop before the last composition edit.
@@ -175,9 +186,11 @@ final class RecordingSegments {
             exporter.videoComposition = try await AVVideoComposition.videoComposition(
                 withPropertiesOf: composition)
         }
-        // Pitch-preserving audio scaling can otherwise extend the export past the last frame.
+        // The last audio sample may round just past the video boundary.
         exporter.timeRange = CMTimeRange(start: .zero, duration: cursor)
-        try await export(exporter, to: destination, progress: progress)
+        try await export(exporter, to: destination) { fraction in
+            progress(audioShare + (1 - audioShare) * fraction)
+        }
     }
 
     static func trim(
@@ -216,7 +229,8 @@ final class RecordingSegments {
             config.frameDuration = frame
             return AVVideoComposition(configuration: config)
         } else {
-            let video = try await AVMutableVideoComposition.videoComposition(withPropertiesOf: asset)
+            let video = try await AVMutableVideoComposition.videoComposition(
+                withPropertiesOf: asset)
             video.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
             video.frameDuration = frame
             return video

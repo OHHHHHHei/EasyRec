@@ -38,6 +38,14 @@ ffmpeg -v error -f lavfi -i color=c=blue:s=320x180:r=30:d=1 \
 ffmpeg -v error -i "$easyrec_fixture_dir/first.mp4" -map 0:v -map 0:a:0 -c copy "$easyrec_fixture_dir/system.mp4"
 ffmpeg -v error -i "$easyrec_fixture_dir/first.mp4" -map 0:v -map 0:a:0 -c:v copy -c:a aac -ar 48000 -ac 2 "$easyrec_fixture_dir/tone.mp4"
 ffmpeg -v error -i "$easyrec_fixture_dir/second.mp4" -map 0:v -map 0:a:0 -c:v copy -c:a aac -ar 48000 -ac 2 "$easyrec_fixture_dir/restored.mp4"
+# Capture can stop producing new pictures while the microphone keeps recording.
+ffmpeg -v error -i "$easyrec_fixture_dir/silent.mp4" \
+    -f lavfi -i "sine=frequency=1213:sample_rate=48000:duration=1.25" \
+    -map 0:v -map 1:a -c:v copy -c:a aac -ac 2 "$easyrec_fixture_dir/ending.mp4"
+# Two long frames exercise the final picture after an earlier segment needed extension.
+ffmpeg -v error -f lavfi -i color=c=green:s=320x180:r=2:d=1 \
+    -f lavfi -i "sine=frequency=1213:sample_rate=48000:duration=1" \
+    -map 0:v -map 1:a -c:v libx264 -c:a aac -ac 2 "$easyrec_fixture_dir/slow.mp4"
 # Match two capture restarts: a short audio tail, then AAC with 25 ms of
 # leading silence. A longer pause inside an audio track must stay silent.
 for delay in 0 25 180; do
@@ -75,28 +83,45 @@ for name, index in [("joined.mp4", 0), ("joined.mp4", 1), ("muted.mp4", 1), ("mi
 assert min(peaks("muted.mp4", 0)) > 500
 print("PASS: Muted tracks go silent and return while the other track stays audible")
 
-# Inspect 5 ms windows across both joins, not just the middle of each take.
-pcm = array.array("h")
-pcm.frombytes(subprocess.check_output([
-    "ffmpeg", "-v", "error", "-xerror", "-i", str(pathlib.Path(sys.argv[1]) / "restarts.mp4"),
-    "-map", "0:a:0", "-ar", "48000", "-ac", "1", "-f", "s16le", "-",
-]))
-# Match live checks at -60 dBFS RMS. Scan every millisecond so an interval
-# spanning two adjacent 5 ms windows cannot slip between the checks.
-gaps = []
-for boundary in (48000, 96000):
-    region = pcm[boundary - 4800:boundary + 4800]
-    powers = [sum(x*x for x in region[i:i+48]) / 48 for i in range(0, len(region), 48)]
+root = pathlib.Path(sys.argv[1])
+
+def decode(path):
+    pcm = array.array("h")
+    pcm.frombytes(subprocess.check_output([
+        "ffmpeg", "-v", "error", "-xerror", "-threads", "1", "-i", str(path),
+        "-map", "0:a:0", "-ar", "48000", "-ac", "1", "-f", "s16le", "-",
+    ]))
+    return pcm
+
+# Scan the whole signal in 1 ms windows at -60 dBFS. Affected exports could
+# go quiet within the first 200 ms, well before the first segment boundary.
+def longest_gap(pcm):
+    powers = (sum(x*x for x in pcm[i:i+48]) / 48 for i in range(0, len(pcm), 48))
     quiet = (power < (32768 * 0.001)**2 for power in powers)
-    gap = max((len(list(group)) for silent, group in itertools.groupby(quiet) if silent), default=0)
-    gaps.append(gap)
-    print(f"Join at {boundary // 48000}s: longest quiet interval {gap} ms, "
-          f"minimum RMS {min(powers)**0.5:.1f} PCM units")
-assert max(gaps) < 5, ("Unexpected restart silence in ms", gaps)
-assert max(map(abs, pcm[145000:150000])) < 50, "Intentional silence was removed"
-assert max(map(abs, pcm[160000:165000])) > 500
-assert abs(len(pcm) - 4 * 48000) < 2000, "Audio drifted from the four-second video"
-print("PASS: Short restart gaps close while longer silence and timeline length are preserved")
+    return max((len(list(group)) for silent, group in itertools.groupby(quiet) if silent), default=0)
+
+exports = sorted(root.glob("restarts-*.mp4"))
+assert len(exports) == 12
+for path in exports:
+    pcm = decode(path)
+    assert abs(len(pcm) - 4 * 48000) < 2000, path
+    gap = max(longest_gap(pcm[:3000*48]), longest_gap(pcm[3180*48:3990*48]))
+    assert gap < 5, (path, "Unexpected silence in ms", gap)
+    assert longest_gap(pcm[3000*48:3180*48]) >= 175, (path, "Intentional pause shifted")
+    assert max(map(abs, pcm[145000:150000])) < 50, (path, "Intentional silence was removed")
+    assert max(map(abs, pcm[160000:165000])) > 500, path
+print("PASS: 12 consecutive exports preserve the tone, intentional pause and restart timing")
+
+ending = root / "ending-joined.mp4"
+pcm = decode(ending)
+assert len(pcm) >= 3500*48 and longest_gap(pcm[:3498*48]) < 5, "Truncated microphone tail"
+frames = subprocess.check_output([
+    "ffmpeg", "-v", "error", "-xerror", "-i", str(ending), "-vf", "fps=30,scale=1:1",
+    "-pix_fmt", "rgb24", "-f", "rawvideo", "-",
+])
+assert len(frames) == 105 * 3
+assert all(g > r and g > b for r, g, b in zip(frames[::3], frames[1::3], frames[2::3]))
+print("PASS: Long audio tails and held frames survive both the joins and the final frame")
 
 for name, expected in [("saved-30-1.mp4", 3), ("saved-30-2.mp4", 6), ("saved-60-2.mp4", 6)]:
     path = pathlib.Path(sys.argv[1]) / name

@@ -3,7 +3,7 @@ import SwiftUI
 struct RecorderSettings: View {
     @ObservedObject var recorder: RecorderModel
     @ObservedObject private var shortcuts = RecordingShortcuts.shared
-    private enum Page: Int { case video, general, audio }
+    private enum Page: Int { case video, audio, screen, general }
     @ViewState private var page = Page.video
     @ViewState private var editingShortcuts = false
     @ViewState private var editingPresets = false
@@ -37,14 +37,16 @@ struct RecorderSettings: View {
         VStack(alignment: .leading, spacing: 14) {
             Picker(localized("设置", "Settings"), selection: $page) {
                 Text(localized("录制", "Record")).tag(Page.video)
-                Text(localized("麦克风", "Mic")).tag(Page.audio)
+                Text(localized("声音", "Sound")).tag(Page.audio)
+                Text(localized("画面", "Screen")).tag(Page.screen)
                 Text(localized("通用", "General")).tag(Page.general)
             }
-            .labelsHidden().pickerStyle(.segmented)
+            .labelsHidden().pickerStyle(.segmented).frame(maxWidth: .infinity)
 
             switch page {
             case .video: video
-            case .audio: MicrophoneSettings(recorder: recorder)
+            case .audio: audio
+            case .screen: screen
             case .general: general
             }
         }
@@ -54,8 +56,11 @@ struct RecorderSettings: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(localized("录制预设", "Preset"))
-                PresetChoices(recorder: recorder).frame(maxWidth: .infinity)
-                Button { editingPresets = true } label: {
+                Spacer()
+                PresetChoices(recorder: recorder)
+                Button {
+                    editingPresets = true
+                } label: {
                     Image(systemName: "slider.horizontal.3")
                 }
                 .help(localized("保存和管理预设", "Save and manage presets"))
@@ -114,12 +119,44 @@ struct RecorderSettings: View {
                 }
             }.help(
                 localized("只计算实际录制时长，暂停不计时", "Only recorded time counts. Pausing stops the timer."))
-            Toggle(localized("显示鼠标指针", "Show cursor"), isOn: $recorder.preferences.showsCursor)
-            Toggle(
+        }.toggleStyle(.switch)
+    }
+
+    private func option(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var audio: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            option(
+                localized("录制系统音", "Record system audio"), isOn: $recorder.preferences.systemAudio)
+            option(localized("录制麦克风", "Record microphone"), isOn: $recorder.preferences.microphone)
+            Divider()
+            MicrophoneSettings(recorder: recorder)
+        }.toggleStyle(.switch)
+    }
+
+    private var screen: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            option(
+                localized("录制时自动隐藏工具栏", "Auto-hide toolbar while recording"),
+                isOn: $recorder.preferences.autoHideToolbar)
+            option(localized("显示鼠标指针", "Show cursor"), isOn: $recorder.preferences.showsCursor)
+            option(
                 localized("高亮鼠标点击", "Highlight clicks"), isOn: $recorder.preferences.showMouseClicks
             )
             if #available(macOS 15.2, *) {
-                Toggle(
+                Divider()
+                option(
+                    localized("记住上次框选区域", "Remember last region"), isOn: $recorder.rememberRegions
+                )
+                .help(
+                    localized(
+                        "关闭后清除自动记忆的选区，保留常用选区",
+                        "Turn off to clear automatic selections and keep named regions."))
+                option(
                     localized("显示选区外框", "Show region outline"),
                     isOn: $recorder.preferences.showsRegionOutline)
                 Button(localized("框选录制区域…", "Select Region…")) { recorder.chooseContent(.region) }
@@ -133,18 +170,6 @@ struct RecorderSettings: View {
                 Text(localized("跟随系统", "System")).tag(AppLanguage.system)
                 Text("简体中文").tag(AppLanguage.chinese)
                 Text("English").tag(AppLanguage.english)
-            }
-            Toggle(
-                localized("录制时自动隐藏工具栏", "Auto-hide toolbar while recording"),
-                isOn: $recorder.preferences.autoHideToolbar)
-            if #available(macOS 15.2, *) {
-                Toggle(
-                    localized("记住上次框选区域", "Remember last region"), isOn: $recorder.rememberRegions
-                )
-                .help(
-                    localized(
-                        "按显示器记住选区，关闭后清除已记住的区域",
-                        "Remember a region per display. Turn off to clear saved regions."))
             }
             Button {
                 editingShortcuts = true
@@ -169,7 +194,7 @@ struct RecorderSettings: View {
                 editingNames = true
             } label: {
                 HStack {
-                    Label(localized("文件命名", "File Naming"), systemImage: "textformat")
+                    Label(localized("文件命名", "File Naming"), systemImage: "character.cursor.ibeam")
                     Spacer()
                     Text(recorder.preferences.naming.prefix).foregroundStyle(.secondary).lineLimit(
                         1)
@@ -196,7 +221,9 @@ struct RecorderSettings: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }.toggleStyle(.switch)
+            Divider()
+            UpdateSettings()
+        }
     }
 }
 

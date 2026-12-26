@@ -71,8 +71,15 @@ struct SegmentChecks {
             [first, systemOnly, second], to: root.appendingPathComponent("muted.mp4"))
 
         let restarts = [0, 25, 25, 180].map { root.appendingPathComponent("restart-\($0).mp4") }
+        // Consecutive exports in one process exposed intermittent silence and stalls.
+        for index in 1...12 {
+            try await RecordingSegments.concatenate(
+                restarts, to: root.appendingPathComponent("restarts-\(index).mp4"))
+        }
+        let ending = root.appendingPathComponent("ending.mp4")
+        let slow = root.appendingPathComponent("slow.mp4")
         try await RecordingSegments.concatenate(
-            restarts, to: root.appendingPathComponent("restarts.mp4"))
+            [ending, ending, slow], to: root.appendingPathComponent("ending-joined.mp4"))
 
         let tone = root.appendingPathComponent("tone.mp4")
         let restored = root.appendingPathComponent("restored.mp4")
@@ -164,6 +171,11 @@ struct SegmentChecks {
         let joinedDuration = try await AVURLAsset(url: recovered).load(.duration).seconds
         precondition(abs(joinedDuration - 3) < 0.1, "Retry lost one or more segments")
         precondition(multi.files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+        for directory in [root, multi.directory] {
+            let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            precondition(
+                !files.contains { $0.hasSuffix(".m4a") }, "Temporary audio left after export")
+        }
         print(
             "PASS: Single and multi-segment retry, progress and occupied destination preservation")
         print(

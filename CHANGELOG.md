@@ -4,6 +4,8 @@
 
 - Choose a recording preset or save your own, enter exact output dimensions, keep named regions per display and show an optional outline outside the crop.
 - Browse and search the last ten recordings. Preview, trim, rename or drag a video to another app.
+- Show estimated time remaining and keep the microphone muted when a disconnected input returns. Organize settings into four tabs and check GitHub releases on demand.
+- Fix intermittent silence and stalls when exporting multi-part recordings in succession. Keep the last picture visible when the microphone continues recording over a still screen.
 
 ## 0.6.1 — 2026-12-26
 

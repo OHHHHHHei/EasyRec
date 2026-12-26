@@ -18,6 +18,10 @@ The capture check loads a saved preset and named region in a second process. It 
 
 After recording two videos, open Manage Recordings, search part of a filename, rename the older video and export a trimmed copy. Drag a thumbnail and the toolbar filmstrip to a receiving app. Move a file outside EasyRec and refresh. Confirm it is unavailable and removable. Clear the list and verify the videos remain on disk.
 
+Record for more than five seconds with auto-stop set. Check the time estimate during motion and pause. Disconnect the selected input during recording and when paused. Reconnect the same device, confirm that it stays muted, then unmute. On the next take, check that System Default follows the current input again.
+
+Open all four settings tabs in both languages. Check for Updates should contact GitHub only on button press. Check the current-version message, the download and release links for an older build, and the retry and GitHub link when offline. The automated release checks use local fixtures.
+
 Region checks cover reverse drags, movement, resizing, minimum size and clipping to screen-local bounds. Manually check region selection on Retina and secondary displays, including Escape cancellation. Region capture uses the system sharing picker followed by a crop overlay on the selected display, and requires macOS 15.2 or newer. In microphone settings, test the default and an external input, close the popover to stop metering, then disconnect the selected device: the app should ask for a new device rather than silently recording another input.
 
 The application build checks compilation and bundle packaging. Neither command proves that macOS permissions, recorded audio, or file playback work.
@@ -28,7 +32,7 @@ For installer changes, run `zsh scripts/build-dmg.sh`, mount the resulting DMG, 
 
 Offline checks also exercise timer boundaries, language preferences, per-display crop memory, quality limits, native click configuration and real file renames in a temporary folder. The media runner tests export progress, retries into another folder and a 48 kHz stereo track with a silent middle segment.
 
-The restart fixture ends audio 10 ms before the video and starts the next tone with 25 ms of silence. The test decodes 5 ms windows at the joins and checks that a 180 ms pause survives. For a live check, use a generated window with a continuous test tone and a different frequency on a virtual microphone. Toggle mute, pause, resume and inspect the decoded audio near each cut. Check that system audio continues while the microphone tone disappears and returns.
+The restart fixture ends audio 10 ms before the video and starts the next tone with 25 ms of silence. The test exports the same sequence 12 times in one process. It scans all expected tone intervals in 1 ms windows, flags quiet runs of 5 ms or longer and checks that a 180 ms pause stays in place. A separate case combines audio that outlasts the picture by 250 ms with a slow final video to check the last frame and sound. The retry checks verify that temporary audio is removed after successful and failed exports. For a live check, use a generated window with a continuous test tone and a different frequency on a virtual microphone. Toggle mute, pause, resume and inspect the decoded audio near each cut. Check that system audio continues while the microphone tone disappears and returns.
 
 The media runner also extends a one-second video to three seconds using MP4 edit metadata. It checks single and joined output durations with AVFoundation and ffprobe and decodes the static tail of 30 and 60 fps joins to check for black frames.
 

@@ -52,6 +52,16 @@ struct ConfigurationChecks {
             precondition(small.width == 320 && small.height == 180)
         }
         print("PASS: All quality limits preserve aspect and avoid upscaling")
+        preferences.microphone = true
+        preferences.microphoneDeviceID = ""
+        let pinned = preferences.recordingConfiguration(
+            size: size, region: region, muted: false, sessionDeviceID: "headset")
+        precondition(pinned.microphoneCaptureDeviceID == "headset")
+        let disconnected = preferences.recordingConfiguration(
+            size: size, region: region, muted: true, sessionDeviceID: "headset")
+        precondition(!disconnected.captureMicrophone && disconnected.microphoneCaptureDeviceID == nil)
+        precondition(preferences.microphoneDeviceID.isEmpty)
+        print("PASS: The default mic is pinned for a take without changing the saved preference")
         preferences.microphoneDeviceID = "test-input"
         for systemAudio in [true, false] {
             preferences.systemAudio = systemAudio

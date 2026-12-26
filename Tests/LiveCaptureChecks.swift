@@ -131,7 +131,7 @@ struct LiveCaptureChecks {
         var settings = RecorderPreferences()
         let silent = RecordingPreset(
             quality: .standard, systemAudio: false, microphone: false, showsCursor: false,
-            autoHideToolbar: false)
+            autoHideToolbar: false, stopAfterMinutes: 1)
         let displayID = "Test Display"
         let scale = Double(SCContentFilter(desktopIndependentWindow: window).pointPixelScale)
         let sizing = RegionSizing(
@@ -182,7 +182,11 @@ struct LiveCaptureChecks {
         await recorder.togglePause()
         try await wait(for: .recording)
         try await resumedMotion.value
-        try await Task.sleep(for: .seconds(2))
+        try await Task.sleep(for: .seconds(4))
+        guard let estimate = recorder.recordingEstimate, estimate.seconds > 0,
+            estimate.seconds <= 60 - recorder.duration
+        else { throw Failure("Expected a running estimate within the auto-stop limit") }
+        print("PASS: Remaining time uses the active recording clock after resume")
         await recorder.stop()
         try await wait(for: .idle)
         guard recorder.recoveries.isEmpty else { throw Failure("Saved session still pending") }
