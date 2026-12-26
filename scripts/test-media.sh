@@ -52,6 +52,7 @@ build/segment-checks "$easyrec_fixture_dir"
 ffmpeg -v error -xerror -i "$easyrec_fixture_dir/joined.mp4" -map 0 -fps_mode passthrough -enc_time_base demux -f null -
 python3 - "$easyrec_fixture_dir" <<'PY'
 import array
+import itertools
 import json
 import pathlib
 import subprocess
@@ -79,9 +80,18 @@ pcm.frombytes(subprocess.check_output([
     "ffmpeg", "-v", "error", "-xerror", "-i", str(pathlib.Path(sys.argv[1]) / "restarts.mp4"),
     "-map", "0:a:0", "-ar", "48000", "-ac", "1", "-f", "s16le", "-",
 ]))
+# Match live checks at -60 dBFS RMS. Scan every millisecond so an interval
+# spanning two adjacent 5 ms windows cannot slip between the checks.
+gaps = []
 for boundary in (48000, 96000):
-    for i in range(boundary - 4800, boundary + 4800, 240):
-        assert max(map(abs, pcm[i:i + 240])) > 250, ("Unexpected restart silence", i)
+    region = pcm[boundary - 4800:boundary + 4800]
+    powers = [sum(x*x for x in region[i:i+48]) / 48 for i in range(0, len(region), 48)]
+    quiet = (power < (32768 * 0.001)**2 for power in powers)
+    gap = max((len(list(group)) for silent, group in itertools.groupby(quiet) if silent), default=0)
+    gaps.append(gap)
+    print(f"Join at {boundary // 48000}s: longest quiet interval {gap} ms, "
+          f"minimum RMS {min(powers)**0.5:.1f} PCM units")
+assert max(gaps) < 5, ("Unexpected restart silence in ms", gaps)
 assert max(map(abs, pcm[145000:150000])) < 50, "Intentional silence was removed"
 assert max(map(abs, pcm[160000:165000])) > 500
 assert abs(len(pcm) - 4 * 48000) < 2000, "Audio drifted from the four-second video"
